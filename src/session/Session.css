@@ -28,6 +28,41 @@
   font-size: 0.9rem;
 }
 
+.session__block {
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted, #6b7280);
+}
+
+.session__rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-top: 3rem;
+  text-align: center;
+}
+
+.session__restRole {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent, #4a90d9);
+}
+
+.session__restTitle {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.session__restNote {
+  margin: 0 0 1rem;
+  color: var(--muted, #6b7280);
+}
+
 .session__instruction {
   margin: 0;
   text-align: center;

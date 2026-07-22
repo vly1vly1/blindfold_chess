@@ -6,6 +6,12 @@ import {
   parseBackup,
   requestPersistence,
 } from './lib/durability';
+import {
+  composeSession,
+  effectiveDeadline,
+  type SessionBlock,
+  type SessionPlan,
+} from './lib/composer';
 import { DRILLS, formatItem, type DrillId } from './lib/drills';
 import { motorBaselineFrom, summariseSession, type TrialResult } from './lib/session';
 import { DEFAULT_GATE, medianLatency, summarise, worstByAnchor } from './lib/stats';
@@ -29,9 +35,27 @@ type View =
   | { name: 'home' }
   | { name: 'learn' }
   | { name: LearnView }
-  | { name: 'drill'; drillId: DrillId; trialCount: number }
-  | { name: 'report'; results: TrialResult[]; drillId: DrillId; fatigued: boolean }
+  | { name: 'drill'; plan: SessionBlock[] }
+  | { name: 'report'; results: TrialResult[]; fatigued: boolean; calibrated: boolean }
   | { name: 'progress' };
+
+/** A plain drill session is a one-block plan. */
+function soloPlan(drillId: DrillId, trialCount: number): SessionBlock[] {
+  return [{ role: 'core', drillId, trialCount }];
+}
+
+type ResultGroup = { drillId: DrillId; results: TrialResult[] };
+
+/** Split a session's results into contiguous per-drill groups, in order. */
+function groupByDrill(results: readonly TrialResult[]): ResultGroup[] {
+  const groups: ResultGroup[] = [];
+  for (const r of results) {
+    const last = groups[groups.length - 1];
+    if (last && last.drillId === r.drillId) last.results.push(r);
+    else groups.push({ drillId: r.drillId, results: [r] });
+  }
+  return groups;
+}
 
 /** Trials per session, sized to land inside the 10-15 minute budget. */
 const SESSION_TRIALS = 40;
@@ -56,29 +80,41 @@ export default function App() {
   }, []);
 
   const finish = useCallback(
-    (next: Profile, results: TrialResult[], fatigued: boolean) => {
-      const drillId = results[0]?.drillId ?? 'find-white';
-      const summary = summariseSession(drillId, results);
+    (next: Profile, results: TrialResult[], fatigued: boolean, plan: SessionBlock[]) => {
+      // One history record per block, so warm-up speed stays visible as its
+      // own drift signal instead of blending into the core numbers.
+      let updated = next;
+      for (const group of groupByDrill(results)) {
+        const summary = summariseSession(group.drillId, group.results);
+        updated = appendSession(updated, {
+          at: Date.now(),
+          drillId: group.drillId,
+          answered: summary.answered,
+          correct: summary.correct,
+          medianMs: summary.medianMs,
+        });
+      }
 
-      let updated = appendSession(next, {
-        at: Date.now(),
-        drillId,
-        answered: summary.answered,
-        correct: summary.correct,
-        medianMs: summary.medianMs,
-      });
-
-      if (drillId === 'motor-cal') {
+      // Only a deliberate calibration session moves the baseline that anchors
+      // every gate — the daily warm-up's short motor-cal block is a drift
+      // signal in history, never a gate change. A stopped-early calibration
+      // still counts from 5 taps, so quitting at tap 12 cannot strand the
+      // learner in an onboarding loop.
+      const calibrating = plan.some((b) => b.drillId === 'motor-cal' && b.role === 'core');
+      const calTrials = results.filter((r) => r.drillId === 'motor-cal').length;
+      let calibrated = false;
+      if (calibrating && calTrials >= 5) {
         const baseline = motorBaselineFrom(results);
         if (baseline !== null) {
           updated = { ...updated, motorBaselineMs: baseline, stage: Math.max(updated.stage, 1) };
+          calibrated = true;
         }
       }
 
       // The single storage write for the whole session.
       saveProfile(updated);
       setProfile(updated);
-      setView({ name: 'report', results, drillId, fatigued });
+      setView({ name: 'report', results, fatigued, calibrated });
     },
     [],
   );
@@ -87,7 +123,7 @@ export default function App() {
     return (
       <Learn
         onDone={() =>
-          setView({ name: 'drill', drillId: 'motor-cal', trialCount: CALIBRATION_TRIALS })
+          setView({ name: 'drill', plan: soloPlan('motor-cal', CALIBRATION_TRIALS) })
         }
       />
     );
@@ -97,7 +133,7 @@ export default function App() {
     return (
       <LearnLines
         onDone={() =>
-          setView({ name: 'drill', drillId: 'diag-step', trialCount: trialsFor('diag-step') })
+          setView({ name: 'drill', plan: soloPlan('diag-step', trialsFor('diag-step')) })
         }
         onBack={() => setView({ name: 'home' })}
       />
@@ -110,8 +146,7 @@ export default function App() {
         onDone={() =>
           setView({
             name: 'drill',
-            drillId: 'knight-white',
-            trialCount: trialsFor('knight-white'),
+            plan: soloPlan('knight-white', trialsFor('knight-white')),
           })
         }
         onBack={() => setView({ name: 'home' })}
@@ -120,13 +155,13 @@ export default function App() {
   }
 
   if (view.name === 'drill') {
+    const plan = view.plan;
     return (
       <Session
-        key={view.drillId}
-        drillId={view.drillId}
-        trialCount={view.trialCount}
+        key={plan.map((b) => b.drillId).join('+')}
+        plan={plan}
         profile={profile}
-        onFinish={finish}
+        onFinish={(next, results, fatigued) => finish(next, results, fatigued, plan)}
         onQuit={() => setView({ name: 'home' })}
       />
     );
@@ -135,9 +170,9 @@ export default function App() {
   if (view.name === 'report') {
     return (
       <Report
-        drillId={view.drillId}
         results={view.results}
         fatigued={view.fatigued}
+        calibrated={view.calibrated}
         onDone={() => setView({ name: 'home' })}
       />
     );
@@ -163,13 +198,20 @@ export default function App() {
       calibrated={calibrated}
       onLearn={() => setView({ name: 'learn' })}
       onLearnView={(name) => setView({ name })}
+      onDaily={(plan) => setView({ name: 'drill', plan: [...plan.blocks] })}
       onDrill={(drillId) =>
-        setView({ name: 'drill', drillId, trialCount: trialsFor(drillId) })
+        setView({ name: 'drill', plan: soloPlan(drillId, trialsFor(drillId)) })
       }
       onProgress={() => setView({ name: 'progress' })}
     />
   );
 }
+
+const DAILY_LABELS: Record<SessionBlock['role'], string> = {
+  'warm-up': 'Warm-up',
+  core: 'Core',
+  bridge: 'Bridge',
+};
 
 type DrillGroup = {
   title: string;
@@ -218,6 +260,7 @@ function Home({
   calibrated,
   onLearn,
   onLearnView,
+  onDaily,
   onDrill,
   onProgress,
 }: {
@@ -225,13 +268,18 @@ function Home({
   calibrated: boolean;
   onLearn: () => void;
   onLearnView: (view: LearnView) => void;
+  onDaily: (plan: SessionPlan) => void;
   onDrill: (id: DrillId) => void;
   onProgress: () => void;
 }) {
   const streak = useMemo(() => currentStreak(profile, Date.now()), [profile]);
+  const plan = useMemo(
+    () => (calibrated ? composeSession(profile, Date.now()) : null),
+    [profile, calibrated],
+  );
   const find = summarise(profile.stats['find-white'] ?? {}, DRILLS['find-white'].items, {
     ...DEFAULT_GATE,
-    maxMedianMs: DRILLS['find-white'].deadlineMs,
+    maxMedianMs: effectiveDeadline(DRILLS['find-white'], profile.motorBaselineMs),
   });
 
   if (!calibrated) {
@@ -260,6 +308,18 @@ function Home({
         <Stat label="Fluent" value={`${find.fluent} / 64`} />
         <Stat label="Streak" value={`${streak}d`} />
       </div>
+
+      {plan && (
+        <button type="button" className="home__daily" onPointerDown={() => onDaily(plan)}>
+          <span className="home__dailyTitle">Today's session</span>
+          <span className="home__dailySubtitle">
+            ~{plan.estimatedMinutes} min ·{' '}
+            {plan.blocks
+              .map((b) => `${DAILY_LABELS[b.role]}: ${DRILLS[b.drillId].shortName}`)
+              .join(' · ')}
+          </span>
+        </button>
+      )}
 
       {DRILL_GROUPS.map((group) => (
         <section key={group.title} className="home__section">
@@ -330,20 +390,29 @@ function DrillButton({
 }
 
 function Report({
-  drillId,
   results,
   fatigued,
+  calibrated,
   onDone,
 }: {
-  drillId: DrillId;
   results: TrialResult[];
   fatigued: boolean;
+  /** True only when this session actually set the motor baseline. */
+  calibrated: boolean;
   onDone: () => void;
 }) {
-  const summary = summariseSession(drillId, results);
+  const groups = useMemo(() => groupByDrill(results), [results]);
+  // A daily session reports each block; the slowest-items list comes from the
+  // largest block, which is the core.
+  const main = groups.reduce(
+    (best, g) => (g.results.length > best.results.length ? g : best),
+    groups[0],
+  );
+  const summary = summariseSession(main.drillId, main.results);
+
   const worst = useMemo(() => {
     const byItem = new Map<string, number[]>();
-    for (const r of results) {
+    for (const r of main.results) {
       if (!r.correct) continue;
       byItem.set(r.itemId, [...(byItem.get(r.itemId) ?? []), r.latencyMs]);
     }
@@ -351,13 +420,11 @@ function Report({
       .map(([id, xs]) => ({ id, ms: Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) }))
       .sort((a, b) => b.ms - a.ms)
       .slice(0, 5);
-  }, [results]);
+  }, [main]);
 
   return (
     <div className="report">
-      <h2 className="report__title">
-        {drillId === 'motor-cal' ? 'Calibrated' : 'Session done'}
-      </h2>
+      <h2 className="report__title">{calibrated ? 'Calibrated' : 'Session done'}</h2>
 
       {fatigued && (
         <p className="report__fatigue">
@@ -366,16 +433,31 @@ function Report({
         </p>
       )}
 
-      <div className="home__stats">
-        <Stat label="Answered" value={`${summary.answered}`} />
-        <Stat label="Accuracy" value={`${Math.round(summary.accuracy * 100)}%`} />
-        <Stat
-          label="Median"
-          value={summary.medianMs === null ? '—' : `${summary.medianMs} ms`}
-        />
-      </div>
+      {groups.length > 1 ? (
+        <ul className="report__list">
+          {groups.map((g) => {
+            const s = summariseSession(g.drillId, g.results);
+            return (
+              <li key={g.drillId}>
+                <strong>{DRILLS[g.drillId].name}</strong> — {s.answered} answered ·{' '}
+                {Math.round(s.accuracy * 100)}%
+                {s.medianMs !== null && <> · {s.medianMs} ms</>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="home__stats">
+          <Stat label="Answered" value={`${summary.answered}`} />
+          <Stat label="Accuracy" value={`${Math.round(summary.accuracy * 100)}%`} />
+          <Stat
+            label="Median"
+            value={summary.medianMs === null ? '—' : `${summary.medianMs} ms`}
+          />
+        </div>
+      )}
 
-      {drillId === 'motor-cal' ? (
+      {calibrated ? (
         <p className="report__note">
           That is your tap-and-react floor. Every speed target from here is measured
           against it, so the app grades you against yourself rather than against a
@@ -384,11 +466,15 @@ function Report({
       ) : (
         worst.length > 0 && (
           <>
-            <h3 className="report__subtitle">Slowest this session</h3>
+            <h3 className="report__subtitle">
+              {groups.length > 1
+                ? `Slowest — ${DRILLS[main.drillId].name}`
+                : 'Slowest this session'}
+            </h3>
             <ul className="report__list">
               {worst.map((w) => (
                 <li key={w.id}>
-                  <strong>{formatItem(drillId, w.id)}</strong> — {w.ms} ms
+                  <strong>{formatItem(main.drillId, w.id)}</strong> — {w.ms} ms
                 </li>
               ))}
             </ul>
@@ -486,7 +572,8 @@ function Progress({
   const [drillId, setDrillId] = useState<DrillId>('find-white');
   const drill = DRILLS[drillId];
   const stats = profile.stats[drillId] ?? {};
-  const target = drill.deadlineMs;
+  // Calibrated to this person's measured tap floor, not the raw constant.
+  const target = effectiveDeadline(drill, profile.motorBaselineMs);
   // Fluency is judged against this drill's own latency budget. Seen/Fluent
   // count ITEMS (square-and-direction pairs for the diagonal drills), while
   // the heatmap has 64 square cells — the legend spells that out.

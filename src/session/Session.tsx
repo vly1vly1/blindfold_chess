@@ -1,18 +1,21 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import BinaryChoice from '../components/BinaryChoice';
 import Board, { type SquareMark } from '../components/Board';
 import CoordKeypad from '../components/CoordKeypad';
 import type { Square } from '../lib/board';
-import { DRILLS, isCorrect, type DrillId, type Trial } from '../lib/drills';
+import type { SessionBlock } from '../lib/composer';
+import { DRILLS, isCorrect, type Trial } from '../lib/drills';
 import { makeRng, randomSeed } from '../lib/rng';
 import { applyResult, isFatigued, nextTrial, type TrialResult } from '../lib/session';
 import type { Profile } from '../lib/storage';
 import './Session.css';
 
 export type SessionProps = {
-  drillId: DrillId;
-  /** Target number of trials; the session may end earlier on fatigue. */
-  trialCount: number;
+  /**
+   * The blocks to run, in order. A plain drill session is a one-block plan;
+   * the daily session is warm-up → core → bridge.
+   */
+  plan: readonly SessionBlock[];
   profile: Profile;
   onFinish: (profile: Profile, results: TrialResult[], fatigued: boolean) => void;
   onQuit: () => void;
@@ -21,23 +24,34 @@ export type SessionProps = {
 /** How long the correct/incorrect flash stays up before the next trial. */
 const FEEDBACK_MS = { correct: 350, wrong: 1100 };
 
-export default function Session({
-  drillId,
-  trialCount,
-  profile,
-  onFinish,
-  onQuit,
-}: SessionProps) {
-  const drill = DRILLS[drillId];
+const ROLE_LABELS: Record<SessionBlock['role'], string> = {
+  'warm-up': 'Warm-up',
+  core: 'Core',
+  bridge: 'Bridge',
+};
+
+export default function Session({ plan, profile, onFinish, onQuit }: SessionProps) {
   const rng = useMemo(() => makeRng(randomSeed()), []);
+  const totalTrials = useMemo(
+    () => plan.reduce((sum, b) => sum + b.trialCount, 0),
+    [plan],
+  );
 
   // The profile is advanced locally through the session and flushed once at the
   // end — writing to storage mid-trial would corrupt the latency measurements.
   const working = useRef(profile);
   const results = useRef<TrialResult[]>([]);
+  /** Index into `results` where the current block began — fatigue and block
+      completion are judged within a block, never across drills whose
+      latencies are not comparable. */
+  const blockStart = useRef(0);
 
+  const [blockIdx, setBlockIdx] = useState(0);
+  /** Between blocks the session pauses on an interstitial; t0 for the next
+      block's first trial is only captured after the learner taps Continue. */
+  const [resting, setResting] = useState(false);
   const [trial, setTrial] = useState<Trial | null>(() =>
-    nextTrial(profile, drillId, rng),
+    nextTrial(profile, plan[0].drillId, rng),
   );
   const [feedback, setFeedback] = useState<{
     correct: boolean;
@@ -49,11 +63,37 @@ export default function Session({
   /** Squares toggled on for a multi-board answer, cleared every trial. */
   const [selection, setSelection] = useState<ReadonlySet<Square>>(new Set());
 
+  const block = plan[blockIdx];
+  const drill = DRILLS[block.drillId];
+  const blockResults = () => results.current.slice(blockStart.current);
+
+  /** Wall-clock start of the current block, for time-budgeted blocks. */
+  const blockStartedAt = useRef(Date.now());
+
+  /** The pending feedback-flash timer — it MUST be cancelled on stop/unmount,
+      or its end-of-session branch fires after Stop already finished the
+      session and appends every history record a second time. */
+  const flashTimer = useRef(0);
+  const finished = useRef(false);
+  useEffect(() => () => window.clearTimeout(flashTimer.current), []);
+
+  /** The only way a session ends. Idempotent: Stop during the final flash and
+      the flash timer itself can both reach here; the profile is flushed once. */
+  const complete = useCallback(
+    (fatigued: boolean) => {
+      if (finished.current) return;
+      finished.current = true;
+      window.clearTimeout(flashTimer.current);
+      onFinish(working.current, results.current, fatigued);
+    },
+    [onFinish],
+  );
+
   // t0 is captured after React has actually painted the prompt, so the measured
   // latency excludes our own render time.
   const t0 = useRef(0);
   useLayoutEffect(() => {
-    if (!trial || feedback) return;
+    if (!trial || feedback || resting) return;
     let inner = 0;
     const outer = requestAnimationFrame(() => {
       inner = requestAnimationFrame(() => {
@@ -64,11 +104,11 @@ export default function Session({
       cancelAnimationFrame(outer);
       cancelAnimationFrame(inner);
     };
-  }, [trial, feedback]);
+  }, [trial, feedback, resting]);
 
   const answer = useCallback(
     (value: string, timeStamp: number) => {
-      if (!trial || feedback) return;
+      if (!trial || feedback || resting) return;
       // Pointer events share performance.now()'s timebase in every browser we
       // target; fall back if a synthetic event lacks a usable stamp.
       const end = Number.isFinite(timeStamp) && timeStamp > 0 ? timeStamp : performance.now();
@@ -95,7 +135,7 @@ export default function Session({
       }
 
       const result: TrialResult = {
-        drillId,
+        drillId: block.drillId,
         itemId: trial.itemId,
         expected: trial.expected,
         answer: value,
@@ -107,26 +147,50 @@ export default function Session({
       working.current = applyResult(working.current, result);
 
       setFeedback({ correct, expected: trial.expected, detail });
-      const nextCount = results.current.length;
-      setDone(nextCount);
+      setDone(results.current.length);
 
-      const fatigued = isFatigued(results.current);
+      const blockDone = results.current.length - blockStart.current;
+      const fatigued = isFatigued(blockResults());
+      // A block ends on its trial count or, for time-budgeted blocks, when it
+      // has overrun its budget by 25% — a slow learner's block must not grow
+      // without bound just because the trial count was sized for a fast one.
+      const overTime =
+        block.maxSeconds !== undefined &&
+        Date.now() - blockStartedAt.current >= block.maxSeconds * 1250;
+      const blockOver = blockDone >= block.trialCount || overTime;
+      const lastBlock = blockIdx === plan.length - 1;
       const flash = drill.feedback ?? FEEDBACK_MS;
-      window.setTimeout(
+
+      flashTimer.current = window.setTimeout(
         () => {
-          if (nextCount >= trialCount || fatigued) {
-            onFinish(working.current, results.current, fatigued);
+          // Fatigue ends the whole session, not just the block — pushing a
+          // tired learner into the next block is how sessions turn sour.
+          if (fatigued || (blockOver && lastBlock)) {
+            complete(fatigued);
             return;
           }
           setFeedback(null);
           setSelection(new Set());
-          setTrial(nextTrial(working.current, drillId, rng, trial.itemId));
+          if (blockOver) {
+            blockStart.current = results.current.length;
+            setBlockIdx(blockIdx + 1);
+            setResting(true);
+            setTrial(null);
+          } else {
+            setTrial(nextTrial(working.current, block.drillId, rng, trial.itemId));
+          }
         },
         correct ? flash.correct : flash.wrong,
       );
     },
-    [trial, feedback, drillId, drill.feedback, rng, trialCount, onFinish],
+    [trial, feedback, resting, block, blockIdx, plan.length, drill.feedback, rng, complete],
   );
+
+  const startBlock = useCallback(() => {
+    setResting(false);
+    blockStartedAt.current = Date.now();
+    setTrial(nextTrial(working.current, plan[blockIdx].drillId, rng));
+  }, [plan, blockIdx, rng]);
 
   /** Multi-board input: taps build the answer set instead of submitting. */
   const toggle = useCallback(
@@ -149,11 +213,41 @@ export default function Session({
    */
   const stop = useCallback(() => {
     if (results.current.length) {
-      onFinish(working.current, results.current, isFatigued(results.current));
+      complete(isFatigued(blockResults()));
     } else {
       onQuit();
     }
-  }, [onFinish, onQuit]);
+  }, [complete, onQuit]);
+
+  const header = (
+    <header className="session__bar">
+      <button type="button" className="session__quit" onPointerDown={stop}>
+        Stop
+      </button>
+      {plan.length > 1 && (
+        <span className="session__block">{ROLE_LABELS[block.role]}</span>
+      )}
+      <span className="session__count">
+        {done} / {totalTrials}
+      </span>
+    </header>
+  );
+
+  if (resting) {
+    return (
+      <div className="session">
+        {header}
+        <div className="session__rest">
+          <p className="session__restRole">{ROLE_LABELS[block.role]}</p>
+          <h2 className="session__restTitle">{drill.name}</h2>
+          <p className="session__restNote">{drill.instruction}</p>
+          <button type="button" className="session__submit" onPointerDown={startBlock}>
+            Continue
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!trial) return null;
 
@@ -183,21 +277,14 @@ export default function Session({
 
   return (
     <div className="session">
-      <header className="session__bar">
-        <button type="button" className="session__quit" onPointerDown={stop}>
-          Stop
-        </button>
-        <span className="session__count">
-          {done} / {trialCount}
-        </span>
-      </header>
+      {header}
 
       <p className="session__instruction">{drill.instruction}</p>
 
       {/* Fixed-geometry slot: it must never resize, or the layout shifts and the
           next trial's tap target moves. */}
       <div className="session__stimulus">
-        {trial.stimulus.kind === 'text' ? trial.stimulus.text : ' '}
+        {trial.stimulus.kind === 'text' ? trial.stimulus.text : ' '}
       </div>
 
       {trial.showBoard && (
@@ -246,7 +333,7 @@ export default function Session({
           ? feedback.correct
             ? 'Correct'
             : (feedback.detail ?? feedback.expected)
-          : ' '}
+          : ' '}
       </div>
     </div>
   );

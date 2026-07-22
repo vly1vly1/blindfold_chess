@@ -54,6 +54,14 @@ already work out that c6 is dark given four seconds; blindfold play only starts
 working when it is automatic. So every mastery gate is `accuracy AND median
 latency`, and the home screen's headline number is your median response time.
 
+Day to day you press one button — **Today's session** — and the app composes
+the DESIGN.md session for you: a short warm-up on something you have already
+mastered (spaced retrieval plus a daily speed sample), a core block on the
+least-mastered drill of your current stage, and a four-trial knight bridge so
+every day ends on something that is unmistakably chess. Every latency gate is
+shifted by your measured tap floor from calibration, per tap the answer costs,
+so the app grades you against yourself.
+
 - `src/lib/board.ts` — square algebra: colour, knight distances (precomputed BFS
   over all 4096 pairs), sliding-piece distances, diagonals.
 - `src/lib/stats.ts` — per-item latency distributions and weakness scoring.
@@ -65,6 +73,8 @@ latency`, and the home screen's headline number is your median response time.
   touch the DOM. This is what lets later stages present the same item as a text
   slot, a board mark, or audio without a rewrite.
 - `src/lib/session.ts` — trial sequencing and the fatigue detector.
+- `src/lib/composer.ts` — the daily session: mastery model, stage inference,
+  baseline-calibrated gates, warm-up/core/bridge composition.
 - `src/lib/durability.ts` — storage persistence and backup/restore.
 
 ## What's built
