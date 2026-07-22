@@ -17,14 +17,18 @@ import {
   type Profile,
 } from './lib/storage';
 import Learn from './session/Learn';
+import LearnKnight from './session/LearnKnight';
 import LearnLines from './session/LearnLines';
 import Session from './session/Session';
 import './App.css';
 
+/** Walkthroughs reachable from a home-screen section header. */
+type LearnView = 'learn-lines' | 'learn-knight';
+
 type View =
   | { name: 'home' }
   | { name: 'learn' }
-  | { name: 'learn-lines' }
+  | { name: LearnView }
   | { name: 'drill'; drillId: DrillId; trialCount: number }
   | { name: 'report'; results: TrialResult[]; drillId: DrillId; fatigued: boolean }
   | { name: 'progress' };
@@ -32,6 +36,11 @@ type View =
 /** Trials per session, sized to land inside the 10-15 minute budget. */
 const SESSION_TRIALS = 40;
 const CALIBRATION_TRIALS = 20;
+
+/** Heavier trial formats (multi-tap sets) declare a smaller session. */
+function trialsFor(drillId: DrillId): number {
+  return DRILLS[drillId].trialsPerSession ?? SESSION_TRIALS;
+}
 
 export default function App() {
   const [profile, setProfile] = useState<Profile>(() => loadProfile(Date.now()));
@@ -88,7 +97,22 @@ export default function App() {
     return (
       <LearnLines
         onDone={() =>
-          setView({ name: 'drill', drillId: 'diag-step', trialCount: SESSION_TRIALS })
+          setView({ name: 'drill', drillId: 'diag-step', trialCount: trialsFor('diag-step') })
+        }
+        onBack={() => setView({ name: 'home' })}
+      />
+    );
+  }
+
+  if (view.name === 'learn-knight') {
+    return (
+      <LearnKnight
+        onDone={() =>
+          setView({
+            name: 'drill',
+            drillId: 'knight-white',
+            trialCount: trialsFor('knight-white'),
+          })
         }
         onBack={() => setView({ name: 'home' })}
       />
@@ -138,8 +162,10 @@ export default function App() {
       profile={profile}
       calibrated={calibrated}
       onLearn={() => setView({ name: 'learn' })}
-      onLearnLines={() => setView({ name: 'learn-lines' })}
-      onDrill={(drillId) => setView({ name: 'drill', drillId, trialCount: SESSION_TRIALS })}
+      onLearnView={(name) => setView({ name })}
+      onDrill={(drillId) =>
+        setView({ name: 'drill', drillId, trialCount: trialsFor(drillId) })
+      }
       onProgress={() => setView({ name: 'progress' })}
     />
   );
@@ -148,7 +174,7 @@ export default function App() {
 type DrillGroup = {
   title: string;
   /** Home-screen link to a walkthrough, shown beside the group title. */
-  learn?: { label: string; view: 'learn-lines' };
+  learn?: { label: string; view: LearnView };
   drills: { id: DrillId; title: string; subtitle: string }[];
 };
 
@@ -177,20 +203,28 @@ const DRILL_GROUPS: DrillGroup[] = [
       { id: 'diag-end', title: 'End of the diagonal', subtitle: 'Run the arrow off the board' },
     ],
   },
+  {
+    title: 'The knight',
+    learn: { label: 'Why the knight?', view: 'learn-knight' },
+    drills: [
+      { id: 'knight-white', title: 'Knight sight', subtitle: 'Tap all its squares — no misses, no extras' },
+      { id: 'knight-black', title: 'Knight sight (Black)', subtitle: 'Same, from the other side' },
+    ],
+  },
 ];
 
 function Home({
   profile,
   calibrated,
   onLearn,
-  onLearnLines,
+  onLearnView,
   onDrill,
   onProgress,
 }: {
   profile: Profile;
   calibrated: boolean;
   onLearn: () => void;
-  onLearnLines: () => void;
+  onLearnView: (view: LearnView) => void;
   onDrill: (id: DrillId) => void;
   onProgress: () => void;
 }) {
@@ -235,7 +269,7 @@ function Home({
               <button
                 type="button"
                 className="home__sectionLink"
-                onPointerDown={onLearnLines}
+                onPointerDown={() => onLearnView(group.learn!.view)}
               >
                 {group.learn.label}
               </button>
@@ -457,7 +491,9 @@ function Progress({
   // count ITEMS (square-and-direction pairs for the diagonal drills), while
   // the heatmap has 64 square cells — the legend spells that out.
   const summary = summarise(stats, drill.items, { ...DEFAULT_GATE, maxMedianMs: target });
-  const black = drillId === 'find-black' || drillId === 'name-black';
+  // Derived from the drill itself so every Black-orientation drill reviews in
+  // the orientation it was trained in — a hardcoded id list rotted once.
+  const black = drill.build(drill.items[0]).orientation === 'black';
 
   // Square-anchored drills render as a board heatmap. Pair drills have no
   // single home square, so they get a slowest-items list instead.

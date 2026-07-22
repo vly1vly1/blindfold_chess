@@ -8,7 +8,7 @@
  * mark, or (eventually) audio, without rewriting the drill.
  */
 
-import { ALL_SQUARES, onSameDiagonal, squareColor, type Square } from './board';
+import { ALL_SQUARES, knightMoves, onSameDiagonal, squareColor, type Square } from './board';
 import {
   DIAG_END_ITEMS,
   DIAG_STEP_ITEMS,
@@ -30,7 +30,9 @@ export type DrillId =
   | 'colour'
   | 'diag-step'
   | 'same-diag'
-  | 'diag-end';
+  | 'diag-end'
+  | 'knight-white'
+  | 'knight-black';
 
 export type Stimulus =
   /** A short string in a fixed-geometry slot, e.g. "f3". */
@@ -41,7 +43,9 @@ export type Stimulus =
 export type InputMode =
   | { kind: 'board-tap' }
   | { kind: 'coord-keypad' }
-  | { kind: 'binary'; options: readonly [string, string] };
+  | { kind: 'binary'; options: readonly [string, string] }
+  /** Toggle any number of squares on the board, then submit. */
+  | { kind: 'multi-board' };
 
 export type Trial = {
   drillId: DrillId;
@@ -49,10 +53,17 @@ export type Trial = {
   itemId: string;
   stimulus: Stimulus;
   input: InputMode;
+  /** For multi-board input: the sorted, comma-joined set of squares. */
   expected: string;
   orientation: 'white' | 'black';
   /** Whether a board is rendered at all. Colour drills must NOT show one. */
   showBoard: boolean;
+  /**
+   * A square marked as the piece's home while answering. Isolates the skill
+   * being drilled: knight sight should measure knight geometry, not
+   * find-the-square, so the origin is anchored visually.
+   */
+  origin?: Square;
 };
 
 export type Drill = {
@@ -65,6 +76,16 @@ export type Drill = {
   stage: number;
   /** Latency budget in ms; also the SRT deadline. */
   deadlineMs: number;
+  /**
+   * Latencies at or above this measure an interruption, not retrieval, and are
+   * excluded from the latency profile. Defaults to the app-wide 10 s; set
+   * drilling on multi-tap answers, where a legitimate slow trial runs longer.
+   */
+  interruptedMs?: number;
+  /** Overrides the session's feedback flash durations, in ms. */
+  feedback?: { correct: number; wrong: number };
+  /** Overrides the default trials per session, for heavier trial formats. */
+  trialsPerSession?: number;
   items: readonly string[];
   build(itemId: string): Trial;
   /**
@@ -263,6 +284,53 @@ export const diagEndDrill: Drill = {
   },
 };
 
+/** The sorted, comma-joined squares a knight on `sq` touches. */
+export function knightSet(sq: Square): string {
+  return [...knightMoves(sq)].sort().join(',');
+}
+
+/**
+ * Stage 4 — knight sight as an EXACT set: tap every square the knight
+ * touches, and nothing else. A missed square and an extra square are the same
+ * failure, because in a game "almost all of the knight's squares" is how
+ * pieces get lost.
+ *
+ * The knight is the one piece whose move follows no line: sliding pieces are
+ * covered by the file/rank/diagonal training, but knight squares must be
+ * KNOWN, not traced. The board is the answer canvas (colours visible, no
+ * coordinates, origin anchored), and the latency measured is time to complete
+ * the whole set.
+ */
+function knightSight(id: 'knight-white' | 'knight-black', orientation: 'white' | 'black'): Drill {
+  return {
+    id,
+    name: orientation === 'white' ? 'Knight sight' : 'Knight sight (Black)',
+    shortName: orientation === 'white' ? 'Knight' : 'Knight ·B',
+    instruction: 'Tap every square the knight can reach, then Done.',
+    stage: 4,
+    // Up to eight taps plus a submit: the budget and the interruption bar are
+    // both far above the single-tap drills'.
+    deadlineMs: 8000,
+    interruptedMs: 25_000,
+    feedback: { correct: 600, wrong: 2500 },
+    trialsPerSession: 24,
+    items: SQUARES,
+    build: (itemId) => ({
+      drillId: id,
+      itemId,
+      stimulus: { kind: 'text', text: `♞ ${itemId}` },
+      input: { kind: 'multi-board' },
+      expected: knightSet(itemId),
+      orientation,
+      showBoard: true,
+      origin: itemId,
+    }),
+  };
+}
+
+export const knightWhite = knightSight('knight-white', 'white');
+export const knightBlack = knightSight('knight-black', 'black');
+
 export const DRILLS: Record<DrillId, Drill> = {
   'motor-cal': motorCal,
   'find-white': findWhite,
@@ -273,10 +341,23 @@ export const DRILLS: Record<DrillId, Drill> = {
   'diag-step': diagStepDrill,
   'same-diag': sameDiagDrill,
   'diag-end': diagEndDrill,
+  'knight-white': knightWhite,
+  'knight-black': knightBlack,
 };
 
 /** Normalises a submitted answer so 'Light' and 'light' both compare equal. */
 export function isCorrect(trial: Trial, answer: string): boolean {
+  if (trial.input.kind === 'multi-board') {
+    // Set semantics: order-insensitive, exact membership.
+    const canon = (s: string) =>
+      s
+        .split(',')
+        .map((x) => x.trim().toLowerCase())
+        .filter(Boolean)
+        .sort()
+        .join(',');
+    return canon(answer) === canon(trial.expected);
+  }
   return answer.trim().toLowerCase() === trial.expected.toLowerCase();
 }
 

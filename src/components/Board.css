@@ -68,6 +68,12 @@
   background: var(--sq-hint, #b0c4de);
 }
 
+/* A square toggled into a multi-select answer: a solid fill, so it reads as
+   "part of my answer" against the origin square's blue ring. */
+.board__square--selected {
+  background: var(--sq-selected, #4a90d9);
+}
+
 .board__coord {
   font-size: clamp(0.55rem, 2.2vw, 0.8rem);
   font-variant-numeric: tabular-nums;

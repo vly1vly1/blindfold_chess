@@ -285,3 +285,30 @@ describe('profile integration', () => {
     expect(summariseSession('colour', results).answered).toBe(120);
   });
 });
+
+describe('per-drill interruption threshold', () => {
+  it('keeps a 12s knight-sight trial in the latency profile', () => {
+    const knight = result({
+      drillId: 'knight-white',
+      itemId: 'f3',
+      expected: 'd2,d4,e1,e5,g1,g5,h2,h4',
+      answer: 'd2,d4,e1,e5,g1,g5,h2,h4',
+      latencyMs: 12_000,
+    });
+    const p = applyResult(emptyProfile(0), knight);
+    expect(p.stats['knight-white'].f3.recentLatencies).toEqual([12_000]);
+  });
+
+  it('still drops a 12s single-tap trial as an interruption', () => {
+    const slow = result({ latencyMs: 12_000 });
+    const p = applyResult(emptyProfile(0), slow);
+    expect(p.stats['find-white'].e4.recentLatencies).toEqual([]);
+    expect(p.stats['find-white'].e4.attempts).toBe(1);
+  });
+
+  it('exposes the threshold override to isInterrupted', () => {
+    expect(isInterrupted(12_000)).toBe(true);
+    expect(isInterrupted(12_000, 25_000)).toBe(false);
+    expect(isInterrupted(INTERRUPTED_MS)).toBe(true);
+  });
+});

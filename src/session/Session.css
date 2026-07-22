@@ -56,6 +56,24 @@
   min-height: 4rem;
 }
 
+.session__submit {
+  width: 100%;
+  min-height: 3.25rem;
+  border: none;
+  border-radius: 0.75rem;
+  background: var(--accent, #4a90d9);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.session__submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* Reserved height so the verdict appearing never reflows the layout. */
 .session__verdict {
   height: 2rem;

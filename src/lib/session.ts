@@ -42,8 +42,16 @@ export type TrialResult = {
  */
 export const INTERRUPTED_MS = 10_000;
 
-export function isInterrupted(latencyMs: number): boolean {
-  return latencyMs >= INTERRUPTED_MS;
+/**
+ * Multi-tap drills override the threshold (a legitimate knight-sight trial can
+ * run past 10 s while learning), so callers pass the drill's own bar.
+ */
+export function isInterrupted(latencyMs: number, thresholdMs = INTERRUPTED_MS): boolean {
+  return latencyMs >= thresholdMs;
+}
+
+export function interruptedThreshold(drillId: DrillId): number {
+  return DRILLS[drillId].interruptedMs ?? INTERRUPTED_MS;
 }
 
 export function getRatings(profile: Profile, drillId: DrillId): DrillRatings {
@@ -95,7 +103,9 @@ export function applyResult(profile: Profile, result: TrialResult): Profile {
     correct: result.correct,
     // An interrupted trial still counts for accuracy, but its elapsed time
     // measures the interruption, not retrieval speed.
-    latencyMs: isInterrupted(result.latencyMs) ? null : result.latencyMs,
+    latencyMs: isInterrupted(result.latencyMs, interruptedThreshold(result.drillId))
+      ? null
+      : result.latencyMs,
     now: result.at,
   });
 
@@ -133,7 +143,9 @@ export const FATIGUE_RATIO = 1.25;
  * so a run of wrong answers does not masquerade as fatigue.
  */
 export function isFatigued(results: readonly TrialResult[]): boolean {
-  const usable = results.filter((r) => r.correct && !isInterrupted(r.latencyMs));
+  const usable = results.filter(
+    (r) => r.correct && !isInterrupted(r.latencyMs, interruptedThreshold(r.drillId)),
+  );
   if (usable.length < FATIGUE_WINDOW * 2) return false;
 
   const first = medianOf(usable.slice(0, FATIGUE_WINDOW).map((r) => r.latencyMs));
@@ -157,8 +169,9 @@ export function summariseSession(
   results: readonly TrialResult[],
 ): SessionSummary {
   const correct = results.filter((r) => r.correct);
+  const threshold = interruptedThreshold(drillId);
   const medianMs = medianOf(
-    correct.filter((r) => !isInterrupted(r.latencyMs)).map((r) => r.latencyMs),
+    correct.filter((r) => !isInterrupted(r.latencyMs, threshold)).map((r) => r.latencyMs),
   );
   return {
     drillId,

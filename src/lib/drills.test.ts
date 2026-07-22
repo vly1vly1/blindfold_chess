@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SQUARES, isLightSquare, type Square } from './board';
+import { ALL_SQUARES, isLightSquare, knightMoves, type Square } from './board';
 import { DRILLS, isCorrect, type Drill, type DrillId } from './drills';
 
 const ALL: Drill[] = Object.values(DRILLS);
@@ -115,5 +115,67 @@ describe('stage ordering', () => {
     expect(DRILLS['name-white'].stage).toBe(1);
     // Names before colours — colour has a parity shortcut that becomes a crutch.
     expect(DRILLS.colour.stage).toBeGreaterThan(DRILLS['name-white'].stage);
+  });
+});
+
+describe('knight sight drills', () => {
+  const drill = DRILLS['knight-white'];
+
+  it('expects the exact sorted move set', () => {
+    expect(drill.build('f3').expected).toBe('d2,d4,e1,e5,g1,g5,h2,h4');
+    expect(drill.build('a1').expected).toBe('b3,c2');
+    expect(drill.build('h8').expected).toBe('f7,g6');
+    expect(drill.build('d4').expected).toBe('b3,b5,c2,c6,e2,e6,f3,f5');
+  });
+
+  it('anchors the origin square and shows the board as the answer canvas', () => {
+    const t = drill.build('f3');
+    expect(t.origin).toBe('f3');
+    expect(t.showBoard).toBe(true);
+    expect(t.input.kind).toBe('multi-board');
+    expect(t.stimulus).toEqual({ kind: 'text', text: '♞ f3' });
+  });
+
+  it('judges the answer as a set: order-insensitive, exact membership', () => {
+    const t = drill.build('a1');
+    expect(isCorrect(t, 'b3,c2')).toBe(true);
+    expect(isCorrect(t, 'c2,b3')).toBe(true);
+    expect(isCorrect(t, ' C2 , B3 ')).toBe(true);
+    // One missing, one extra, empty: all the same failure.
+    expect(isCorrect(t, 'b3')).toBe(false);
+    expect(isCorrect(t, 'b3,c2,d3')).toBe(false);
+    expect(isCorrect(t, '')).toBe(false);
+  });
+
+  it('declares the heavier trial format', () => {
+    expect(drill.interruptedMs).toBe(25_000);
+    expect(drill.trialsPerSession).toBe(24);
+    expect(drill.feedback).toEqual({ correct: 600, wrong: 2500 });
+  });
+
+  it('is a separate skill from Black orientation', () => {
+    const black = DRILLS['knight-black'];
+    expect(black.build('f3').orientation).toBe('black');
+    // Same geometry — square names are absolute.
+    expect(black.build('f3').expected).toBe(drill.build('f3').expected);
+  });
+
+  it('matches the move-count facts the walkthrough teaches', () => {
+    // Corners 2, edge 3-4, one step in 4-6, central 4x4 all 8 — the full
+    // distribution, so the "know your number" check can never mislead.
+    const byCount = new Map();
+    for (const sq of ALL_SQUARES) {
+      const n = knightMoves(sq).length;
+      byCount.set(n, (byCount.get(n) ?? 0) + 1);
+    }
+    expect(Object.fromEntries(byCount)).toEqual({ 2: 4, 3: 8, 4: 20, 6: 16, 8: 16 });
+    // The walkthrough's example square: d2 looks central, reaches only 6.
+    expect(knightMoves('d2').sort()).toEqual(['b1', 'b3', 'c4', 'e4', 'f1', 'f3']);
+  });
+
+  it('never lists the origin among the answers', () => {
+    for (const sq of drill.items) {
+      expect(drill.build(sq).expected.split(',')).not.toContain(sq);
+    }
   });
 });

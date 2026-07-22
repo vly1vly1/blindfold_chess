@@ -4,7 +4,7 @@ import './Board.css';
 
 export type SquareMark = {
   /** Tailwind-free: a raw colour for the overlay dot/ring on this square. */
-  tone: 'correct' | 'wrong' | 'target' | 'origin' | 'hint';
+  tone: 'correct' | 'wrong' | 'target' | 'origin' | 'hint' | 'selected';
   label?: string;
 };
 
