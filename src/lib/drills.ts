@@ -8,7 +8,18 @@
  * mark, or (eventually) audio, without rewriting the drill.
  */
 
-import { ALL_SQUARES, squareColor, type Square } from './board';
+import { ALL_SQUARES, onSameDiagonal, squareColor, type Square } from './board';
+import {
+  DIAG_END_ITEMS,
+  DIAG_STEP_ITEMS,
+  DIRECTION_ARROWS,
+  SAME_DIAG_ITEMS,
+  diagEnd,
+  diagStep,
+  parsePairItem,
+  parseStepItem,
+  stepItemAnchor,
+} from './lines';
 
 export type DrillId =
   | 'motor-cal'
@@ -16,7 +27,10 @@ export type DrillId =
   | 'name-white'
   | 'find-black'
   | 'name-black'
-  | 'colour';
+  | 'colour'
+  | 'diag-step'
+  | 'same-diag'
+  | 'diag-end';
 
 export type Stimulus =
   /** A short string in a fixed-geometry slot, e.g. "f3". */
@@ -44,6 +58,8 @@ export type Trial = {
 export type Drill = {
   id: DrillId;
   name: string;
+  /** Fits a progress tab on a phone. */
+  shortName: string;
   /** Short imperative shown above the stimulus. Static — never changes mid-drill. */
   instruction: string;
   stage: number;
@@ -51,6 +67,12 @@ export type Drill = {
   deadlineMs: number;
   items: readonly string[];
   build(itemId: string): Trial;
+  /**
+   * Maps an item id to the square a heatmap cell should attribute it to, or
+   * null when the drill's items have no single home square (e.g. pairs).
+   * Absent means the item id IS a square.
+   */
+  anchorOf?: (itemId: string) => Square | null;
 };
 
 const SQUARES: readonly string[] = ALL_SQUARES;
@@ -63,6 +85,7 @@ const SQUARES: readonly string[] = ALL_SQUARES;
 export const motorCal: Drill = {
   id: 'motor-cal',
   name: 'Tap speed',
+  shortName: 'Tap',
   instruction: 'Tap the marked square as fast as you can.',
   stage: 0,
   deadlineMs: 3000,
@@ -82,6 +105,7 @@ function findSquare(id: 'find-white' | 'find-black', orientation: 'white' | 'bla
   return {
     id,
     name: orientation === 'white' ? 'Find the square' : 'Find the square (Black)',
+    shortName: orientation === 'white' ? 'Find' : 'Find ·B',
     instruction: 'Tap this square on the board.',
     stage: 1,
     deadlineMs: 1500,
@@ -102,6 +126,7 @@ function nameSquare(id: 'name-white' | 'name-black', orientation: 'white' | 'bla
   return {
     id,
     name: orientation === 'white' ? 'Name the square' : 'Name the square (Black)',
+    shortName: orientation === 'white' ? 'Name' : 'Name ·B',
     instruction: 'What is this square called?',
     stage: 1,
     // Naming is slower than finding: it needs two keypad taps, not one.
@@ -136,6 +161,7 @@ export const nameBlack = nameSquare('name-black', 'black');
 export const colour: Drill = {
   id: 'colour',
   name: 'Light or dark',
+  shortName: 'Colour',
   instruction: 'Is this square light or dark?',
   stage: 2,
   deadlineMs: 2000,
@@ -151,6 +177,92 @@ export const colour: Drill = {
   }),
 };
 
+/**
+ * Stage 3 — diagonals, with NO board for the same reason the colour drill has
+ * none: shown a board, "the next square up-right from e3" is a perceptual
+ * lookup, not a retrieval.
+ *
+ * One step per trial rather than a chained walk: independent items keep the
+ * per-square latency measurable (the DESIGN gate is ms *per square*) and let
+ * the scheduler steer at every step instead of once per walk.
+ */
+export const diagStepDrill: Drill = {
+  id: 'diag-step',
+  name: 'Diagonal step',
+  shortName: 'Step',
+  instruction: 'Name the next square along the arrow.',
+  stage: 3,
+  // The DESIGN gate is 1200 ms/square for a spoken walk; the keypad needs two
+  // taps, so the deadline matches the name drill's motor cost instead.
+  deadlineMs: 2000,
+  items: DIAG_STEP_ITEMS,
+  anchorOf: stepItemAnchor,
+  build: (itemId) => {
+    const { square, dir } = parseStepItem(itemId);
+    return {
+      drillId: 'diag-step',
+      itemId,
+      stimulus: { kind: 'text', text: `${square} ${DIRECTION_ARROWS[dir]}` },
+      input: { kind: 'coord-keypad' },
+      expected: diagStep(square, dir) as string,
+      orientation: 'white',
+      showBoard: false,
+    };
+  },
+};
+
+/**
+ * Bishop sight as a judgment: could a bishop slide between these in one move?
+ * The pool's hard negatives are same-coloured, so the Stage 2 parity shortcut
+ * alone cannot pass this drill.
+ */
+export const sameDiagDrill: Drill = {
+  id: 'same-diag',
+  name: 'Same diagonal?',
+  shortName: 'Same diag',
+  instruction: 'Do these two squares share a diagonal?',
+  stage: 3,
+  deadlineMs: 2500,
+  items: SAME_DIAG_ITEMS,
+  anchorOf: () => null,
+  build: (itemId) => {
+    const { a, b } = parsePairItem(itemId);
+    return {
+      drillId: 'same-diag',
+      itemId,
+      stimulus: { kind: 'text', text: `${a} · ${b}` },
+      input: { kind: 'binary', options: ['Yes', 'No'] },
+      expected: onSameDiagonal(a, b) ? 'yes' : 'no',
+      orientation: 'white',
+      showBoard: false,
+    };
+  },
+};
+
+/** Long-range projection: run the diagonal all the way off the board. */
+export const diagEndDrill: Drill = {
+  id: 'diag-end',
+  name: 'End of the diagonal',
+  shortName: 'Ends',
+  instruction: 'Follow the arrow to the edge. Name the last square.',
+  stage: 3,
+  deadlineMs: 3000,
+  items: DIAG_END_ITEMS,
+  anchorOf: stepItemAnchor,
+  build: (itemId) => {
+    const { square, dir } = parseStepItem(itemId);
+    return {
+      drillId: 'diag-end',
+      itemId,
+      stimulus: { kind: 'text', text: `${square} ${DIRECTION_ARROWS[dir]}` },
+      input: { kind: 'coord-keypad' },
+      expected: diagEnd(square, dir) as string,
+      orientation: 'white',
+      showBoard: false,
+    };
+  },
+};
+
 export const DRILLS: Record<DrillId, Drill> = {
   'motor-cal': motorCal,
   'find-white': findWhite,
@@ -158,9 +270,25 @@ export const DRILLS: Record<DrillId, Drill> = {
   'find-black': findBlack,
   'name-black': nameBlack,
   colour,
+  'diag-step': diagStepDrill,
+  'same-diag': sameDiagDrill,
+  'diag-end': diagEndDrill,
 };
 
 /** Normalises a submitted answer so 'Light' and 'light' both compare equal. */
 export function isCorrect(trial: Trial, answer: string): boolean {
   return answer.trim().toLowerCase() === trial.expected.toLowerCase();
+}
+
+/** Human-readable form of an item id, for reports and worst-item lists. */
+export function formatItem(drillId: DrillId, itemId: string): string {
+  if (drillId === 'diag-step' || drillId === 'diag-end') {
+    const { square, dir } = parseStepItem(itemId);
+    return `${square} ${DIRECTION_ARROWS[dir]}`;
+  }
+  if (drillId === 'same-diag') {
+    const { a, b } = parsePairItem(itemId);
+    return `${a} · ${b}`;
+  }
+  return itemId;
 }

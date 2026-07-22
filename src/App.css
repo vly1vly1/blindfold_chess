@@ -65,6 +65,36 @@
   gap: 0.625rem;
 }
 
+.home__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.home__sectionHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.home__sectionTitle {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted, #6b7280);
+}
+
+.home__sectionLink {
+  border: none;
+  background: none;
+  color: var(--accent, #4a90d9);
+  font-size: 0.85rem;
+  padding: 0.25rem 0;
+  cursor: pointer;
+}
+
 .drill {
   display: flex;
   flex-direction: column;
@@ -141,7 +171,7 @@
 
 .progress__tabs {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.375rem;
 }
 

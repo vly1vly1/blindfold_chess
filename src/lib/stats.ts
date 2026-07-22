@@ -160,6 +160,43 @@ export function selectItems(
   return weightedSample(usable, weights, count, rng);
 }
 
+/**
+ * Collapse per-item stats onto board squares for heatmap display: several
+ * items can share an anchor square (e.g. the four diagonal directions out of
+ * e3). Items whose anchor is null are dropped.
+ *
+ * The latency profile kept for each square is its SLOWEST item's, not a blend —
+ * a square that is fast up-right but slow down-left must not render green on
+ * the strength of the fast direction. Attempts and correct are summed (they
+ * express coverage). Display-only — streak has no meaning here and is zeroed.
+ */
+export function worstByAnchor(
+  stats: StatMap,
+  anchorOf: (itemId: string) => string | null,
+): StatMap {
+  const out: StatMap = {};
+  for (const stat of Object.values(stats)) {
+    const anchor = anchorOf(stat.id);
+    if (!anchor) continue;
+    const cur = out[anchor] ?? emptyStat(anchor);
+    const curMedian = medianLatency(cur);
+    const statMedian = medianLatency(stat);
+    const slower =
+      statMedian !== null && (curMedian === null || statMedian > curMedian)
+        ? stat.recentLatencies
+        : cur.recentLatencies;
+    out[anchor] = {
+      id: anchor,
+      attempts: cur.attempts + stat.attempts,
+      correct: cur.correct + stat.correct,
+      recentLatencies: slower,
+      streak: 0,
+      lastSeenAt: Math.max(cur.lastSeenAt, stat.lastSeenAt),
+    };
+  }
+  return out;
+}
+
 export type ProgressSummary = {
   total: number;
   fluent: number;

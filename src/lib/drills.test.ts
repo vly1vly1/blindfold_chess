@@ -40,7 +40,15 @@ describe('drill contract', () => {
   });
 
   it('covers all 64 squares in every square-based drill', () => {
-    for (const drill of ALL) expect(new Set(drill.items).size).toBe(64);
+    const squareBased = ALL.filter((d) => d.stage <= 2);
+    expect(squareBased.length).toBe(6);
+    for (const drill of squareBased) expect(new Set(drill.items).size).toBe(64);
+  });
+
+  it('never repeats an item id within a drill', () => {
+    for (const drill of ALL) {
+      expect(new Set(drill.items).size).toBe(drill.items.length);
+    }
   });
 });
 

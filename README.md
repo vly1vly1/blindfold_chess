@@ -70,10 +70,13 @@ latency`, and the home screen's headline number is your median response time.
 ## What's built
 
 Stage 0 (anchors + motor calibration), Stage 1 (the 64 square names, both
-orientations) and Stage 2 (square colour), plus the full instrumentation spine.
+orientations), Stage 2 (square colour) and Stage 3 (diagonals: step, same
+diagonal?, end of the diagonal — all board-free, plus a walkthrough that
+teaches what a diagonal is from zero), on top of the full instrumentation
+spine.
 
-Stages 3–9 — lines and diagonals, piece geometry, routes, position holding,
-move-stream tracking, blindfold tactics, full blindfold play — are specified in
+Stages 4–9 — piece geometry, routes, position holding, move-stream tracking,
+blindfold tactics, full blindfold play — are specified in
 [DESIGN.md](DESIGN.md) but not yet implemented.
 
 ## Notes on the training

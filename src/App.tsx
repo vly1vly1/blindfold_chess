@@ -6,9 +6,9 @@ import {
   parseBackup,
   requestPersistence,
 } from './lib/durability';
-import { DRILLS, type DrillId } from './lib/drills';
+import { DRILLS, formatItem, type DrillId } from './lib/drills';
 import { motorBaselineFrom, summariseSession, type TrialResult } from './lib/session';
-import { DEFAULT_GATE, summarise } from './lib/stats';
+import { DEFAULT_GATE, medianLatency, summarise, worstByAnchor } from './lib/stats';
 import {
   appendSession,
   currentStreak,
@@ -17,12 +17,14 @@ import {
   type Profile,
 } from './lib/storage';
 import Learn from './session/Learn';
+import LearnLines from './session/LearnLines';
 import Session from './session/Session';
 import './App.css';
 
 type View =
   | { name: 'home' }
   | { name: 'learn' }
+  | { name: 'learn-lines' }
   | { name: 'drill'; drillId: DrillId; trialCount: number }
   | { name: 'report'; results: TrialResult[]; drillId: DrillId; fatigued: boolean }
   | { name: 'progress' };
@@ -82,6 +84,17 @@ export default function App() {
     );
   }
 
+  if (view.name === 'learn-lines') {
+    return (
+      <LearnLines
+        onDone={() =>
+          setView({ name: 'drill', drillId: 'diag-step', trialCount: SESSION_TRIALS })
+        }
+        onBack={() => setView({ name: 'home' })}
+      />
+    );
+  }
+
   if (view.name === 'drill') {
     return (
       <Session
@@ -125,27 +138,67 @@ export default function App() {
       profile={profile}
       calibrated={calibrated}
       onLearn={() => setView({ name: 'learn' })}
+      onLearnLines={() => setView({ name: 'learn-lines' })}
       onDrill={(drillId) => setView({ name: 'drill', drillId, trialCount: SESSION_TRIALS })}
       onProgress={() => setView({ name: 'progress' })}
     />
   );
 }
 
+type DrillGroup = {
+  title: string;
+  /** Home-screen link to a walkthrough, shown beside the group title. */
+  learn?: { label: string; view: 'learn-lines' };
+  drills: { id: DrillId; title: string; subtitle: string }[];
+};
+
+const DRILL_GROUPS: DrillGroup[] = [
+  {
+    title: 'The squares',
+    drills: [
+      { id: 'find-white', title: 'Find the square', subtitle: "You're shown a name — tap it" },
+      { id: 'name-white', title: 'Name the square', subtitle: 'A square is marked — name it' },
+      { id: 'find-black', title: 'Find the square (Black)', subtitle: 'Same, from the other side' },
+      { id: 'name-black', title: 'Name the square (Black)', subtitle: 'Name it from the other side' },
+    ],
+  },
+  {
+    title: 'Colour',
+    drills: [
+      { id: 'colour', title: 'Light or dark', subtitle: 'No board. Pure recall.' },
+    ],
+  },
+  {
+    title: 'Diagonals',
+    learn: { label: "What's a diagonal?", view: 'learn-lines' },
+    drills: [
+      { id: 'diag-step', title: 'Diagonal step', subtitle: '"e3 ↗" — name the next square' },
+      { id: 'same-diag', title: 'Same diagonal?', subtitle: 'Two squares — could a bishop slide between them?' },
+      { id: 'diag-end', title: 'End of the diagonal', subtitle: 'Run the arrow off the board' },
+    ],
+  },
+];
+
 function Home({
   profile,
   calibrated,
   onLearn,
+  onLearnLines,
   onDrill,
   onProgress,
 }: {
   profile: Profile;
   calibrated: boolean;
   onLearn: () => void;
+  onLearnLines: () => void;
   onDrill: (id: DrillId) => void;
   onProgress: () => void;
 }) {
   const streak = useMemo(() => currentStreak(profile, Date.now()), [profile]);
-  const find = summarise(profile.stats['find-white'] ?? {}, DRILLS['find-white'].items);
+  const find = summarise(profile.stats['find-white'] ?? {}, DRILLS['find-white'].items, {
+    ...DEFAULT_GATE,
+    maxMedianMs: DRILLS['find-white'].deadlineMs,
+  });
 
   if (!calibrated) {
     return (
@@ -174,32 +227,33 @@ function Home({
         <Stat label="Streak" value={`${streak}d`} />
       </div>
 
-      <div className="home__drills">
-        <DrillButton
-          id="find-white"
-          title="Find the square"
-          subtitle="You're shown a name — tap it"
-          onDrill={onDrill}
-        />
-        <DrillButton
-          id="name-white"
-          title="Name the square"
-          subtitle="A square is marked — name it"
-          onDrill={onDrill}
-        />
-        <DrillButton
-          id="find-black"
-          title="Find the square (Black)"
-          subtitle="Same, from the other side"
-          onDrill={onDrill}
-        />
-        <DrillButton
-          id="colour"
-          title="Light or dark"
-          subtitle="No board. Pure recall."
-          onDrill={onDrill}
-        />
-      </div>
+      {DRILL_GROUPS.map((group) => (
+        <section key={group.title} className="home__section">
+          <div className="home__sectionHead">
+            <h2 className="home__sectionTitle">{group.title}</h2>
+            {group.learn && (
+              <button
+                type="button"
+                className="home__sectionLink"
+                onPointerDown={onLearnLines}
+              >
+                {group.learn.label}
+              </button>
+            )}
+          </div>
+          <div className="home__drills">
+            {group.drills.map((d) => (
+              <DrillButton
+                key={d.id}
+                id={d.id}
+                title={d.title}
+                subtitle={d.subtitle}
+                onDrill={onDrill}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
 
       <div className="home__links">
         <button type="button" className="home__link" onPointerDown={onProgress}>
@@ -296,11 +350,11 @@ function Report({
       ) : (
         worst.length > 0 && (
           <>
-            <h3 className="report__subtitle">Slowest squares</h3>
+            <h3 className="report__subtitle">Slowest this session</h3>
             <ul className="report__list">
               {worst.map((w) => (
                 <li key={w.id}>
-                  <strong>{w.id}</strong> — {w.ms} ms
+                  <strong>{formatItem(drillId, w.id)}</strong> — {w.ms} ms
                 </li>
               ))}
             </ul>
@@ -396,10 +450,30 @@ function Progress({
   onBack: () => void;
 }) {
   const [drillId, setDrillId] = useState<DrillId>('find-white');
+  const drill = DRILLS[drillId];
   const stats = profile.stats[drillId] ?? {};
-  const summary = summarise(stats, DRILLS[drillId].items);
-  const target = DRILLS[drillId].deadlineMs;
+  const target = drill.deadlineMs;
+  // Fluency is judged against this drill's own latency budget. Seen/Fluent
+  // count ITEMS (square-and-direction pairs for the diagonal drills), while
+  // the heatmap has 64 square cells — the legend spells that out.
+  const summary = summarise(stats, drill.items, { ...DEFAULT_GATE, maxMedianMs: target });
   const black = drillId === 'find-black' || drillId === 'name-black';
+
+  // Square-anchored drills render as a board heatmap. Pair drills have no
+  // single home square, so they get a slowest-items list instead.
+  const anchorOf = drill.anchorOf;
+  const hasHeatmap = !anchorOf || drill.items.some((id) => anchorOf(id) !== null);
+  // Several items can share a square (four directions out of e3); the cell
+  // shows the slowest of them, so green always means "all of it is fast".
+  const anchored = hasHeatmap && !!anchorOf;
+  const heatStats = anchorOf ? worstByAnchor(stats, anchorOf) : stats;
+  const slowest = hasHeatmap
+    ? []
+    : Object.values(stats)
+        .map((s) => ({ id: s.id, ms: medianLatency(s) }))
+        .filter((x): x is { id: string; ms: number } => x.ms !== null)
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 6);
 
   return (
     <div className="progress">
@@ -408,27 +482,55 @@ function Progress({
       </button>
 
       <div className="progress__tabs">
-        {(['find-white', 'name-white', 'find-black', 'colour'] as DrillId[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={`progress__tab ${id === drillId ? 'progress__tab--on' : ''}`}
-            onPointerDown={() => setDrillId(id)}
-          >
-            {DRILLS[id].name}
-          </button>
-        ))}
+        {(Object.keys(DRILLS) as DrillId[])
+          .filter((id) => id !== 'motor-cal')
+          .map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`progress__tab ${id === drillId ? 'progress__tab--on' : ''}`}
+              onPointerDown={() => setDrillId(id)}
+            >
+              {DRILLS[id].shortName}
+            </button>
+          ))}
       </div>
 
-      <Heatmap stats={stats} targetMs={target} orientation={black ? 'black' : 'white'} />
-
-      <p className="progress__legend">
-        Green is at or under {target} ms. Grey is a square you have not met yet.
-      </p>
+      {hasHeatmap ? (
+        <>
+          <Heatmap
+            stats={heatStats}
+            targetMs={target}
+            orientation={black ? 'black' : 'white'}
+          />
+          <p className="progress__legend">
+            {anchored
+              ? `Each drill item is a square plus a direction — ${drill.items.length} in ` +
+                `all, up to four per square. A cell shows the square's slowest ` +
+                `direction: green is at or under ${target} ms, grey means untried.`
+              : `Green is at or under ${target} ms. Grey is a square you have not met yet.`}
+          </p>
+        </>
+      ) : (
+        <>
+          <h3 className="report__subtitle">Slowest pairs</h3>
+          {slowest.length ? (
+            <ul className="report__list">
+              {slowest.map((w) => (
+                <li key={w.id}>
+                  <strong>{formatItem(drillId, w.id)}</strong> — {w.ms} ms
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="progress__note">Nothing practised here yet.</p>
+          )}
+        </>
+      )}
 
       <div className="home__stats">
-        <Stat label="Seen" value={`${summary.seen} / 64`} />
-        <Stat label="Fluent" value={`${summary.fluent} / 64`} />
+        <Stat label="Seen" value={`${summary.seen} / ${summary.total}`} />
+        <Stat label="Fluent" value={`${summary.fluent} / ${summary.total}`} />
         <Stat
           label="Median"
           value={summary.overallMedianMs === null ? '—' : `${summary.overallMedianMs} ms`}

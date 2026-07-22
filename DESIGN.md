@@ -67,6 +67,7 @@ arrives at Stage 2 and then becomes the daily warm-up forever.
 | 1 | The 64 squares, both orientations | 4–6 weeks | ≥95% acc, median ≤1500 ms find / ≤2000 ms name, **white and black** |
 | 2 | Square colour (→ permanent warm-up) | 2–3 weeks | ≥95%, median ≤ personalCapMs, per-square CV <0.35 |
 | 3 | Lines — files, ranks, diagonals | 4–6 weeks | ≥95%, diagonal walk ≤1200 ms/square |
+|   | *As built: diagonals only (step / same-diagonal? / end). File and rank structure is already trained by the Stage 1 keypad, and every rank/file relation reduces to letter/number arithmetic — drilling it separately would train the notation, not the board. The 1200 ms/square walk gate assumed speech; with the two-tap keypad the step deadline is 2000 ms.* | | |
 | 4 | Single-piece geometry | 3–4 weeks | Knight sight ≥95% exact set (no misses, no extras) |
 | 5 | Routes & intersections | 3–4 weeks | Min-moves ≥95% median ≤2500 ms |
 | 6 | Position holding | 4–6 weeks | 3×3 block recall 100%, quadrant ≥95% |

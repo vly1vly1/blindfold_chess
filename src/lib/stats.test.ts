@@ -3,6 +3,7 @@ import { makeRng, weightedSample } from './rng';
 import {
   DEFAULT_GATE,
   accuracy,
+  worstByAnchor,
   emptyStat,
   isFluent,
   medianLatency,
@@ -224,5 +225,35 @@ describe('summarise', () => {
     expect(s.seen).toBe(2);
     expect(s.fluent).toBe(1); // b2 has too few attempts
     expect(s.overallMedianMs).toBeGreaterThan(0);
+  });
+});
+
+describe('worstByAnchor', () => {
+  it('keeps the slowest item per anchor and drops anchorless ones', () => {
+    const stats: StatMap = {
+      'e3>ne': drill('e3>ne', [[true, 800], [true, 1200]]),
+      'e3>sw': drill('e3>sw', [[true, 1600], [false, 2000]]),
+      'a1>ne': drill('a1>ne', [[true, 500]]),
+    };
+    const merged = worstByAnchor(stats, (id) =>
+      id === 'a1>ne' ? null : id.slice(0, 2),
+    );
+
+    expect(Object.keys(merged).sort()).toEqual(['e3']);
+    // Coverage sums across the square's items…
+    expect(merged.e3.attempts).toBe(4);
+    expect(merged.e3.correct).toBe(3);
+    // …but the latency shown is the slow direction's, never a blend that
+    // would let a fast ↗ hide a slow ↙.
+    expect(medianLatency(merged.e3)).toBe(1600);
+  });
+
+  it('shows no latency while no direction has a correct answer yet', () => {
+    const stats: StatMap = {
+      'e3>ne': drill('e3>ne', [[false, 900]]),
+    };
+    const merged = worstByAnchor(stats, (id) => id.slice(0, 2));
+    expect(merged.e3.attempts).toBe(1);
+    expect(medianLatency(merged.e3)).toBeNull();
   });
 });
