@@ -1,0 +1,32 @@
+.binary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  width: min(100%, 30rem);
+  margin-inline: auto;
+}
+
+.binary__button {
+  min-height: 4rem;
+  border: none;
+  border-radius: 0.75rem;
+  background: var(--key-bg, #e8e8e8);
+  color: var(--key-fg, #1a1a1a);
+  font-size: 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.binary__button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (prefers-color-scheme: dark) {
+  .binary__button {
+    --key-bg: #33363d;
+    --key-fg: #f0f0f0;
+  }
+}

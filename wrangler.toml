@@ -1,0 +1,13 @@
+name = "blindfold-chess"
+compatibility_date = "2026-07-21"
+
+# Static-asset hosting only — there is no server code in this project.
+#
+# Cloudflare documents requests to static assets as free and unlimited, and they
+# do not draw down the Workers free request quota. Deploy with `wrangler deploy`.
+#
+# DO NOT add `run_worker_first`. It silently converts free unlimited asset
+# requests into metered Worker requests that start failing at the daily quota.
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"

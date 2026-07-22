@@ -1,0 +1,71 @@
+.session {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  max-width: 34rem;
+  margin-inline: auto;
+}
+
+.session__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.session__quit {
+  border: none;
+  background: none;
+  color: var(--muted, #6b7280);
+  font-size: 1rem;
+  padding: 0.5rem;
+  cursor: pointer;
+}
+
+.session__count {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #6b7280);
+  font-size: 0.9rem;
+}
+
+.session__instruction {
+  margin: 0;
+  text-align: center;
+  color: var(--muted, #6b7280);
+  font-size: 0.95rem;
+}
+
+/*
+ * Fixed geometry is mandatory. If this slot resized with its contents the board
+ * below would shift between trials, moving the tap targets and adding noise to
+ * every latency measurement.
+ */
+.session__stimulus {
+  height: 4rem;
+  display: grid;
+  place-items: center;
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  contain: layout;
+}
+
+.session__answer {
+  min-height: 4rem;
+}
+
+/* Reserved height so the verdict appearing never reflows the layout. */
+.session__verdict {
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  opacity: 0;
+}
+
+.session__verdict--shown {
+  opacity: 1;
+}

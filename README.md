@@ -1,0 +1,87 @@
+# Blindfold
+
+A chess board trainer that takes you from "I can't name a square" to playing a
+game blindfold. Phone-first, works offline, no account, nothing leaves your
+device.
+
+Built for a specific learner: a ~1400-rated player who has real tactical ability
+but never learned algebraic notation. See [DESIGN.md](DESIGN.md) for the research
+behind the curriculum and the honest timeline.
+
+## Quick start
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm test           # 149 tests
+npm run build      # production bundle + service worker
+```
+
+## Deploying
+
+Cloudflare Workers static assets — asset requests are free and unlimited, with no
+non-commercial restriction.
+
+```bash
+npm install -g wrangler
+wrangler login
+npm run build
+wrangler deploy
+```
+
+Config lives in [`wrangler.toml`](wrangler.toml). **Do not add
+`run_worker_first`** — it silently converts free unlimited asset requests into
+metered Worker requests.
+
+Vercel Hobby also works (`vercel --prod`, output `dist/`, SPA rewrite to
+`/index.html`). Netlify's free tier is now 300 credits/month and is not
+recommended for this.
+
+## After deploying: install it to your Home Screen
+
+This matters more than it sounds. iOS Safari deletes all site data after ~7 days
+without visiting, which would erase your entire latency history. Home-Screen
+installed apps are exempt.
+
+On iPhone: open the URL in Safari → Share → **Add to Home Screen**. The app also
+requests persistent storage automatically and offers a JSON export from the
+Progress screen as a backstop.
+
+## How it works
+
+The organising principle is that **latency is the signal, not accuracy**. You can
+already work out that c6 is dark given four seconds; blindfold play only starts
+working when it is automatic. So every mastery gate is `accuracy AND median
+latency`, and the home screen's headline number is your median response time.
+
+- `src/lib/board.ts` — square algebra: colour, knight distances (precomputed BFS
+  over all 4096 pairs), sliding-piece distances, diagonals.
+- `src/lib/stats.ts` — per-item latency distributions and weakness scoring.
+  Latency is only sampled from *correct* answers.
+- `src/lib/elo.ts` — the adaptive scheduler. Elo with Signed Residual Time, so a
+  fast wrong answer scores worse than a slow right one, which kills the guessing
+  exploit on binary questions.
+- `src/lib/drills.ts` — drills emit a stimulus and an expected answer; they never
+  touch the DOM. This is what lets later stages present the same item as a text
+  slot, a board mark, or audio without a rewrite.
+- `src/lib/session.ts` — trial sequencing and the fatigue detector.
+- `src/lib/durability.ts` — storage persistence and backup/restore.
+
+## What's built
+
+Stage 0 (anchors + motor calibration), Stage 1 (the 64 square names, both
+orientations) and Stage 2 (square colour), plus the full instrumentation spine.
+
+Stages 3–9 — lines and diagonals, piece geometry, routes, position holding,
+move-stream tracking, blindfold tactics, full blindfold play — are specified in
+[DESIGN.md](DESIGN.md) but not yet implemented.
+
+## Notes on the training
+
+- Expect **4–6 weeks** on square names alone. Your rating barely helps here —
+  square naming is an arbitrary paired-associate task. It starts paying off from
+  Stage 5, where the drills involve real positions.
+- Recognising squares from Black's side is a **separate skill** that does not
+  transfer for free, so it gets its own rating vector.
+- Sessions end themselves when your speed drops off, and still count. That is
+  deliberate: the usual failure mode is quitting from fatigue, not difficulty.

@@ -1,0 +1,55 @@
+.keypad {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(100%, 30rem);
+  margin-inline: auto;
+}
+
+/* Fixed height so committing a file never reflows the rows below it. */
+.keypad__preview {
+  height: 1.75rem;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.05em;
+  color: var(--accent, #4a90d9);
+}
+
+.keypad__row {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.375rem;
+}
+
+.keypad__key {
+  min-height: 3rem;
+  border: none;
+  border-radius: 0.5rem;
+  background: var(--key-bg, #e8e8e8);
+  color: var(--key-fg, #1a1a1a);
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.keypad__key:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.keypad__key--active {
+  background: var(--accent, #4a90d9);
+  color: #fff;
+}
+
+@media (prefers-color-scheme: dark) {
+  .keypad__key {
+    --key-bg: #33363d;
+    --key-fg: #f0f0f0;
+  }
+}

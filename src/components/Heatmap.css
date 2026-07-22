@@ -1,0 +1,26 @@
+.heatmap {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  width: min(100%, 26rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.heatmap__cell {
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+}
+
+.heatmap__label {
+  font-size: clamp(0.5rem, 2vw, 0.7rem);
+  color: rgba(255, 255, 255, 0.85);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-color-scheme: dark) {
+  .heatmap {
+    --heat-empty: #3a3d44;
+  }
+}

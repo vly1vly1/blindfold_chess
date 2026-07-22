@@ -1,0 +1,43 @@
+:root {
+  --accent: #4a90d9;
+  --muted: #6b7280;
+  --panel: #f2f3f5;
+  --bg: #ffffff;
+  --fg: #16181d;
+
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  /* The board and keypad are fixed-geometry; a bouncing scroll under them would
+     shift tap targets and add noise to every latency measurement. */
+  overscroll-behavior: none;
+}
+
+#root {
+  min-height: 100dvh;
+}
+
+button {
+  font-family: inherit;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #16181d;
+    --fg: #e9eaee;
+    --muted: #9aa0aa;
+    --panel: #2a2d33;
+  }
+}

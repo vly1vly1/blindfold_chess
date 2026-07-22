@@ -1,0 +1,103 @@
+/* Mobile-first: the board is a square that fills the available width, capped so
+   it never dominates a desktop screen. Uses aspect-ratio rather than padding
+   hacks — supported everywhere we care about in 2026. */
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  width: min(100%, 30rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.board--disabled {
+  opacity: 0.72;
+}
+
+.board__square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+  /* Kill the iOS tap flash so rapid drilling doesn't strobe. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board__square:disabled {
+  cursor: default;
+}
+
+.board__square--light {
+  background: var(--sq-light, #ebecd0);
+}
+
+.board__square--dark {
+  background: var(--sq-dark, #739552);
+}
+
+/* Blindfold mode: no colour cue at all. */
+.board__square--blank {
+  background: var(--sq-blank, #cfd3c4);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.board__square--correct {
+  background: var(--sq-correct, #7cb342);
+}
+
+.board__square--wrong {
+  background: var(--sq-wrong, #d95350);
+}
+
+.board__square--target {
+  box-shadow: inset 0 0 0 max(3px, 0.4vw) var(--sq-target, #f0c419);
+}
+
+.board__square--origin {
+  box-shadow: inset 0 0 0 max(3px, 0.4vw) var(--sq-origin, #4a90d9);
+}
+
+.board__square--hint {
+  background: var(--sq-hint, #b0c4de);
+}
+
+.board__coord {
+  font-size: clamp(0.55rem, 2.2vw, 0.8rem);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.board__content {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(1.2rem, 6vw, 2rem);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.board__mark-label {
+  position: absolute;
+  inset-block-end: 2%;
+  inset-inline-end: 6%;
+  font-size: clamp(0.5rem, 2vw, 0.75rem);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .board {
+    --sq-light: #b9bda6;
+    --sq-dark: #55703e;
+    --sq-blank: #6b7263;
+  }
+}
