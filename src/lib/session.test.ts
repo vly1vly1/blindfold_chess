@@ -136,8 +136,8 @@ describe('item selection', () => {
     expect(trial.stimulus).toEqual({ kind: 'mark', square: trial.itemId });
   });
 
-  it('drifts toward the squares he keeps missing', () => {
-    // Three squares he fails, everything else he nails.
+  it('drifts toward the squares the learner keeps missing', () => {
+    // Three squares they fail, everything else they nail.
     const hard = new Set(['b7', 'g3', 'c6']);
     let p = emptyProfile(0);
     const rng = makeRng(9);

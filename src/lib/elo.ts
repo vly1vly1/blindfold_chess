@@ -16,7 +16,7 @@
  * A fast correct answer scores w=1. A fast WRONG answer scores w=0 — maximally
  * punished, which is what kills the guessing exploit. Any slow answer of either
  * kind converges to w=0.5, i.e. uninformative, which is the honest reading of
- * "he got there eventually".
+ * "they got there eventually".
  */
 
 export type Ability = {

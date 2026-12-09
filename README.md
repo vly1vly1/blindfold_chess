@@ -4,6 +4,13 @@ A chess board trainer that takes you from "I can't name a square" to playing a
 game blindfold. Phone-first, works offline, no account, nothing leaves your
 device.
 
+**Try it: <https://vly1vly1.github.io/blindfold_chess/>**
+
+The simplest exercise is one tap from the first screen: you are shown a square
+name like **h1** and tap it on an empty board (bottom-right, from White's side).
+From there the drills climb step by step — square names from both sides, square
+colours without a board, diagonals, then the knight's moves.
+
 Built for a specific learner: a ~1400-rated player who has real tactical ability
 but never learned algebraic notation. See [DESIGN.md](DESIGN.md) for the research
 behind the curriculum and the honest timeline.
@@ -13,29 +20,25 @@ behind the curriculum and the honest timeline.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 149 tests
+npm test           # 205 tests
 npm run build      # production bundle + service worker
 ```
 
 ## Deploying
 
-Cloudflare Workers static assets — asset requests are free and unlimited, with no
-non-commercial restriction.
+Pushing to `main` deploys to **GitHub Pages** through
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): lint, test,
+build, publish. Free for public repositories, and it needs no secrets — the
+deploy authenticates with the short-lived token GitHub issues to the workflow.
 
-```bash
-npm install -g wrangler
-wrangler login
-npm run build
-wrangler deploy
-```
+A Pages project site lives under `/<repo>/`, so the workflow builds with
+`BASE_PATH=/<repo>/`. Local builds leave it unset and get `/`.
 
-Config lives in [`wrangler.toml`](wrangler.toml). **Do not add
-`run_worker_first`** — it silently converts free unlimited asset requests into
-metered Worker requests.
-
-Vercel Hobby also works (`vercel --prod`, output `dist/`, SPA rewrite to
-`/index.html`). Netlify's free tier is now 300 credits/month and is not
-recommended for this.
+The app is a plain static bundle (`dist/`), so any static host works. For a
+root-domain host such as Cloudflare Workers static assets, build without
+`BASE_PATH` and run `wrangler deploy` ([`wrangler.toml`](wrangler.toml) is
+included; do not add `run_worker_first`, which turns free asset requests into
+metered ones).
 
 ## After deploying: install it to your Home Screen
 

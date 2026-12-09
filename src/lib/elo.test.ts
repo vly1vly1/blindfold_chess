@@ -230,7 +230,7 @@ describe('selectByTargetP', () => {
     const rng = makeRng(7);
     const truth = new Map<string, number>();
     for (let i = 0; i < 64; i++) {
-      // Squares he knows cold, squares he half-knows, squares he cannot do.
+      // Squares they know cold, squares they half-know, squares they cannot do.
       truth.set(`sq${i}`, [0.99, 0.85, 0.6, 0.2][i % 4]);
     }
 
@@ -246,7 +246,7 @@ describe('selectByTargetP', () => {
       picks.push(id);
       const a = truth.get(id)!;
       const correct = rng() < a;
-      // Faster when he knows it, slower when he doesn't.
+      // Faster when they know it, slower when they don't.
       const latencyMs = correct ? 500 + (1 - a) * 900 : 1700;
       const r = updateRatings(ability, items.get(id)!, { correct, latencyMs, deadlineMs: 2000 });
       ability = r.ability;
@@ -258,8 +258,8 @@ describe('selectByTargetP', () => {
     const share = (a: number) =>
       tail.filter((id) => truth.get(id) === a).length / tail.length;
 
-    // The 0.85 band is the productive zone; it must beat both the squares he has
-    // already mastered and the ones he reliably fails.
+    // The 0.85 band is the productive zone; it must beat both the squares they have
+    // already mastered and the ones they reliably fail.
     expect(share(0.85)).toBeGreaterThan(share(0.99));
     expect(share(0.85)).toBeGreaterThan(share(0.2));
     // And the hopeless items must not dominate the session.

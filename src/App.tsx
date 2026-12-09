@@ -255,6 +255,16 @@ const DRILL_GROUPS: DrillGroup[] = [
   },
 ];
 
+/** The first-run shortcuts: the two exercises that need no explanation. */
+const QUICK_START: DrillGroup['drills'] = [
+  {
+    id: 'find-white',
+    title: 'Find the square',
+    subtitle: 'You see "h1" — tap it on an empty board',
+  },
+  { id: 'colour', title: 'Light or dark', subtitle: 'Name a square\'s colour without a board' },
+];
+
 function Home({
   profile,
   calibrated,
@@ -292,6 +302,28 @@ function Home({
         <button type="button" className="home__cta" onPointerDown={onLearn}>
           Start here
         </button>
+        <p className="home__lede">
+          A two-minute intro to square names, then a tap-speed check that unlocks
+          the daily session.
+        </p>
+
+        {/* For someone who already knows the coordinates, or just wants to try
+            the core exercise first: no intro, no calibration. Speed targets
+            fall back to the uncalibrated defaults until they calibrate. */}
+        <section className="home__section">
+          <h2 className="home__sectionTitle">Or jump straight in</h2>
+          <div className="home__drills">
+            {QUICK_START.map((d) => (
+              <DrillButton
+                key={d.id}
+                id={d.id}
+                title={d.title}
+                subtitle={d.subtitle}
+                onDrill={onDrill}
+              />
+            ))}
+          </div>
+        </section>
       </div>
     );
   }

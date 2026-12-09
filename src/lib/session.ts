@@ -8,7 +8,7 @@
  *    Trials accumulate in memory and flush once, at the end.
  * 2. Stop on fatigue, and credit the session anyway. The dominant real-world
  *    failure mode is disuse-abandonment, not difficulty, so the app ends the
- *    session when speed degrades rather than letting him grind through a bad
+ *    session when speed degrades rather than letting them grind through a bad
  *    tail and feel worse about it.
  */
 

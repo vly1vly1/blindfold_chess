@@ -101,7 +101,7 @@ const SQUARES: readonly string[] = ALL_SQUARES;
 /**
  * Tap the lit square. No thinking, no notation — this measures pure
  * perceive-and-tap motor latency so every later gate can be expressed relative
- * to *his* baseline rather than a constant from the literature.
+ * to *their* baseline rather than a constant from the literature.
  */
 export const motorCal: Drill = {
   id: 'motor-cal',

@@ -56,6 +56,8 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
   const [feedback, setFeedback] = useState<{
     correct: boolean;
     expected: string;
+    /** What was actually given, so a wrong board tap can show where it landed. */
+    answer: string;
     /** Short verdict line for answers too long to echo (multi-board sets). */
     detail?: string;
   } | null>(null);
@@ -146,7 +148,7 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       results.current = [...results.current, result];
       working.current = applyResult(working.current, result);
 
-      setFeedback({ correct, expected: trial.expected, detail });
+      setFeedback({ correct, expected: trial.expected, answer: value, detail });
       setDone(results.current.length);
 
       const blockDone = results.current.length - blockStart.current;
@@ -256,7 +258,15 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
     marks[trial.stimulus.square] = { tone: 'target' };
   }
   if (feedback && trial.input.kind === 'board-tap') {
-    marks[trial.expected] = { tone: feedback.correct ? 'correct' : 'wrong' };
+    if (feedback.correct) {
+      marks[trial.expected] = { tone: 'correct' };
+    } else {
+      // Red where the tap landed, gold ring where the square really is — the
+      // same "missed" ring the knight drill uses. Painting the right answer red
+      // read as "this square is wrong".
+      marks[feedback.answer] = { tone: 'wrong' };
+      marks[trial.expected] = { tone: 'target' };
+    }
   }
   if (trial.input.kind === 'multi-board') {
     if (feedback) {
@@ -332,7 +342,7 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
         {feedback
           ? feedback.correct
             ? 'Correct'
-            : (feedback.detail ?? feedback.expected)
+            : `Not quite — ${feedback.detail ?? feedback.expected}`
           : ' '}
       </div>
     </div>

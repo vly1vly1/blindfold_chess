@@ -2,7 +2,13 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// GitHub Pages serves a project site from /<repo>/, so the deploy workflow sets
+// BASE_PATH=/blindfold_chess/. Local dev, preview and root-hosted deploys
+// (Cloudflare, Vercel) leave it unset and get '/'.
+const base = process.env.BASE_PATH ?? '/';
+
 export default defineConfig({
+  base,
   plugins: [
     react(),
     VitePWA({
@@ -11,7 +17,7 @@ export default defineConfig({
       includeAssets: ['favicon.svg'],
       workbox: {
         // Deep links must resolve offline in an SPA.
-        navigateFallback: '/index.html',
+        navigateFallback: `${base}index.html`,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
       },
       manifest: {
@@ -23,7 +29,8 @@ export default defineConfig({
         background_color: '#16181d',
         display: 'standalone',
         orientation: 'portrait',
-        start_url: '/',
+        start_url: base,
+        scope: base,
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },

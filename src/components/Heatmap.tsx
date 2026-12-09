@@ -10,8 +10,8 @@ export type HeatmapProps = {
 };
 
 /**
- * Per-square median latency, because "82% correct" tells him nothing actionable
- * while "g6 and b7 take you three seconds" tells him exactly what to work on.
+ * Per-square median latency, because "82% correct" tells the learner nothing actionable
+ * while "g6 and b7 take you three seconds" tells them exactly what to work on.
  */
 export default function Heatmap({ stats, targetMs, orientation = 'white' }: HeatmapProps) {
   const squares: Square[] = [];

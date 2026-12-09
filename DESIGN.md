@@ -22,13 +22,13 @@ acquisition speed — expect ~4 new squares per session (Burns et al., M=4.05,
 SD=0.71) — and the rating pays off from Stage 5 onward, where the binding
 constraint is LTM chunks rather than raw imagery.
 
-**Design consequence: do not let him skip Stage 1. Do let him move fast through
+**Design consequence: do not let the learner skip Stage 1. Do let them move fast through
 chess-meaningful content that would be impossible for a true beginner.**
 
 ### The retrofit hazard
 
 Thousands of games played in a *relative* frame ("the square in front of my
-bishop"). Algebraic is *absolute*. And as a mouse player he has seen the board
+bishop"). Algebraic is *absolute*. And as a mouse player they have seen the board
 from Black's side constantly, so **"a1 is a1 from both sides" must be drilled
 explicitly**. Every paired white/black measurement found black scoring ~0.845 of
 white; Lichess itself stores white/black/whiteNameSquare/blackNameSquare as four
@@ -82,7 +82,7 @@ progress metric for two months is simply: at what ply do you lose the position?
 
 ## Measurement
 
-**Latency, not accuracy, is the signal.** He can already work out that c6 is dark
+**Latency, not accuracy, is the signal.** The learner can already work out that c6 is dark
 given four seconds; blindfold play requires it automatic. Every gate is
 `accuracy AND median latency`.
 
@@ -93,7 +93,7 @@ given four seconds; blindfold play requires it automatic. Every gate is
   answer says nothing about how fast the right one is.
 - Winsorize/flag trials >10 s as interrupted.
 - `personalCapMs` comes from a Stage 0 motor-calibration baseline, so gates are
-  calibrated to him rather than to a literature constant.
+  calibrated to the learner rather than to a literature constant.
 
 ## Scheduling — two schedulers, kept visibly separate
 
@@ -149,7 +149,7 @@ streak.
 | Concern | Decision |
 |---|---|
 | Stack | Vite 8 + React 19 + TypeScript, pure static SPA, zero server code |
-| Hosting | **Cloudflare Workers Static Assets** — docs state static asset requests are "free and unlimited" |
+| Hosting | **GitHub Pages**, deployed by a GitHub Actions workflow on every push to `main`. Cloudflare Workers Static Assets remains a drop-in alternative |
 | Persistence | Local-first. localStorage profile + IndexedDB append-only trial log (`idb`) |
 | Fluency scheduler | Elo + Signed Residual Time, ~40 lines, client-side |
 | Declarative scheduler | `ts-fsrs` (MIT), Stage 6+ only |
@@ -157,7 +157,11 @@ streak.
 | Rules engine | `chess.js` 1.4.0 (BSD-2, zero deps, 11.7 KB gz) — **Stage 5+ only** |
 | Audio | None. Kalakoski found *no* effect of presentation modality (on-screen SAN vs dictated audio) on recall at 30 and 50 ply |
 
-**Hosting rationale.** Netlify is disqualified — the free tier is now 300
+**Hosting rationale.** The project is open source, which makes GitHub Pages
+the simplest free host: the code and the site live in one place, a push
+deploys, and no extra account or secret is involved. The app is a pure static
+bundle with no server code, so the host is interchangeable. The original
+analysis still holds for anyone self-hosting: Netlify is disqualified — the free tier is now 300
 credits/month. Vercel Hobby works but carries a non-commercial restriction and
 meters function invocations. Cloudflare serves unlimited static traffic free
 forever. Deploy with `wrangler deploy` and
