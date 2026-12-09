@@ -6,10 +6,10 @@ device.
 
 **Try it: <https://vly1vly1.github.io/blindfold_chess/>**
 
-The simplest exercise is one tap from the first screen: you are shown a square
-name like **h1** and tap it on an empty board (bottom-right, from White's side).
-Pick **White**, **Black** or **Mixed** — mixed flips the board at random and
-tells you which side you are on. From there the drills climb step by step:
+The simplest exercise is the big card at the top of the first screen: you are
+shown a square name like **h1** and tap it on an empty board (bottom-right, from
+White's side). Pick **White**, **Black** or **Mixed** — mixed flips the board at
+random and tells you which side you are on. From there the drills climb step by step:
 square colours without a board, diagonals, bishop and knight sight, knight and
 bishop routes, and the classic knight-vs-queen tour. Every exercise is open
 from the first visit.
@@ -36,6 +36,12 @@ deploy authenticates with the short-lived token GitHub issues to the workflow.
 
 A Pages project site lives under `/<repo>/`, so the workflow builds with
 `BASE_PATH=/<repo>/`. Local builds leave it unset and get `/`.
+
+The app works offline from a service-worker cache, so updates have to be pulled
+in: [`src/pwa.ts`](src/pwa.ts) checks for a new deploy when the app opens, when
+it returns to the foreground and hourly, and reloads into it, but only on
+the home screen, never mid-drill. The foot of the home screen shows the commit
+and build date, so you can see which deploy you are running.
 
 The app is a plain static bundle (`dist/`), so any static host works. For a
 root-domain host such as Cloudflare Workers static assets, build without

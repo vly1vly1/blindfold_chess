@@ -34,6 +34,7 @@ import LearnKnight from './session/LearnKnight';
 import LearnLines from './session/LearnLines';
 import KnightQueen from './session/KnightQueen';
 import Session from './session/Session';
+import { setReloadSafe } from './pwa';
 import './App.css';
 
 /** Walkthroughs reachable from a home-screen section header. */
@@ -94,8 +95,11 @@ export default function App() {
 
   // Every screen opens at the top. Without this a screen inherits the home
   // page's scroll offset, and a long one opens with its Back link off-screen.
+  // A waiting app update may reload the page only from the home screen, so a
+  // drill in progress is never cut short.
   useEffect(() => {
     window.scrollTo(0, 0);
+    setReloadSafe(view.name === 'home');
   }, [view]);
 
   // Ask for durable storage as early as possible, and find out whether this
@@ -304,16 +308,17 @@ type DrillGroup = {
   entries: HomeEntry[];
 };
 
+/** The first exercise, shown above everything else. */
+const FEATURED = {
+  family: 'find',
+  title: 'Find the square',
+  subtitle: 'You see "h1" — tap it on an empty board',
+} as const;
+
 const DRILL_GROUPS: DrillGroup[] = [
   {
     title: 'The squares',
     entries: [
-      {
-        kind: 'sided',
-        family: 'find',
-        title: 'Find the square',
-        subtitle: 'You see "h1" — tap it on an empty board',
-      },
       {
         kind: 'sided',
         family: 'name',
@@ -433,43 +438,45 @@ function Home({
       <h1 className="home__title">Blindfold</h1>
 
       {calibrated ? (
-        <>
-          <div className="home__stats">
-            <Stat
-              label="Median"
-              value={find.overallMedianMs === null ? '—' : `${find.overallMedianMs} ms`}
-            />
-            <Stat label="Fluent" value={`${find.fluent} / 64`} />
-            <Stat label="Streak" value={`${streak}d`} />
-          </div>
-
-          {plan && (
-            <button type="button" className="home__daily" onClick={() => onDaily(plan)}>
-              <span className="home__dailyTitle">Today's session</span>
-              <span className="home__dailySubtitle">
-                ~{plan.estimatedMinutes} min ·{' '}
-                {plan.blocks
-                  .map((b) => `${DAILY_LABELS[b.role]}: ${DRILLS[b.drillId].shortName}`)
-                  .join(' · ')}
-              </span>
-            </button>
-          )}
-        </>
+        <div className="home__stats">
+          <Stat
+            label="Median"
+            value={find.overallMedianMs === null ? '—' : `${find.overallMedianMs} ms`}
+          />
+          <Stat label="Fluent" value={`${find.fluent} / 64`} />
+          <Stat label="Streak" value={`${streak}d`} />
+        </div>
       ) : (
-        <>
-          <p className="home__lede">
-            You know how the pieces move. Now you need to know where they are.
-          </p>
-          {/* Every exercise below is open from the first visit; the intro and
-              tap-speed check only unlock the composed daily session. */}
-          <button type="button" className="home__daily" onClick={onLearn}>
-            <span className="home__dailyTitle">New to square names? Start here</span>
-            <span className="home__dailySubtitle">
-              A two-minute intro, then a tap-speed check that unlocks a daily
-              12-minute session. Or jump into any exercise below.
-            </span>
-          </button>
-        </>
+        <p className="home__lede">
+          You know how the pieces move. Now you need to know where they are.
+        </p>
+      )}
+
+      <SidedDrill
+        featured
+        title={FEATURED.title}
+        subtitle={FEATURED.subtitle}
+        side={sides[FEATURED.family]}
+        onSide={(side) => chooseSide(FEATURED.family, side)}
+        onStart={() => onSided(FEATURED.family, sides[FEATURED.family])}
+      />
+
+      {/* Every exercise is open from the first visit; the intro and tap-speed
+          check only unlock the composed daily session. */}
+      {plan ? (
+        <DrillButton
+          title="Today's session"
+          subtitle={`~${plan.estimatedMinutes} min · ${plan.blocks
+            .map((b) => `${DAILY_LABELS[b.role]}: ${DRILLS[b.drillId].shortName}`)
+            .join(' · ')}`}
+          onStart={() => onDaily(plan)}
+        />
+      ) : (
+        <DrillButton
+          title="New to square names? Two-minute intro"
+          subtitle="How squares get their names, then a tap-speed check that unlocks a daily 12-minute session."
+          onStart={onLearn}
+        />
       )}
 
       {DRILL_GROUPS.map((group) => (
@@ -520,6 +527,8 @@ function Home({
           </button>
         )}
       </div>
+
+      <p className="home__version">Version {__APP_VERSION__}</p>
     </div>
   );
 }
@@ -559,15 +568,18 @@ function SidedDrill({
   side,
   onSide,
   onStart,
+  featured = false,
 }: {
   title: string;
   subtitle: string;
   side: Side;
   onSide: (side: Side) => void;
   onStart: () => void;
+  /** The large card at the top of the home screen. */
+  featured?: boolean;
 }) {
   return (
-    <div className="drill drill--sided">
+    <div className={`drill drill--sided ${featured ? 'drill--featured' : ''}`}>
       <button type="button" className="drill__start" onClick={onStart}>
         <span className="drill__title">{title}</span>
         <span className="drill__subtitle">
@@ -575,6 +587,12 @@ function SidedDrill({
           {side === 'black' && ' · from Black’s side'}
           {side === 'mixed' && ' · the board flips at random'}
         </span>
+        {/* The side buttons below only choose; this says where to tap to go. */}
+        {featured && (
+          <span className="drill__go" aria-hidden="true">
+            Start
+          </span>
+        )}
       </button>
       <div className="sides" role="radiogroup" aria-label={`${title}: which side`}>
         {SIDES.map((s) => (
