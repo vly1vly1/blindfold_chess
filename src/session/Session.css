@@ -125,24 +125,40 @@
   opacity: 1;
 }
 
-/* Which side you are on, beside the square name. */
+/*
+ * On a board drill the text takes the colour of the side you play: white
+ * letters when you are White, black letters when you are Black. A thin edge in
+ * the opposite colour, drawn behind the letters the way the board draws its
+ * pieces, keeps both readable on the light and the dark page.
+ */
+.session__stimulus--white .session__name {
+  color: #fafafa;
+  -webkit-text-stroke: 4px #16181d;
+  paint-order: stroke fill;
+}
+
+.session__stimulus--black .session__name {
+  color: #16181d;
+  -webkit-text-stroke: 4px #e9eaee;
+  paint-order: stroke fill;
+}
+
+/* Which side you are on, beside the square name: the same white or black
+   letters, on a mid grey that both of them read against. */
 .session__side {
   padding: 0.3rem 0.8rem;
   border-radius: 999px;
+  background: #737a84;
   font-size: 0.9rem;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1.2;
 }
 
 .session__side--white {
-  background: #f4f4f0;
-  color: #16181d;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  color: #fff;
 }
 
 .session__side--black {
-  background: #16181d;
-  color: #f4f4f0;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
+  color: #000;
 }

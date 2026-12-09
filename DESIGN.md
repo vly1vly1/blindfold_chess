@@ -123,7 +123,10 @@ mixed. A mixed block draws each trial from either side at random and credits
 it to that side's own drill, so orientation stays the separate skill the
 measurements say it is (separate ratings, separate gates) while the learner
 also practises switching. An empty board looks the same from both sides, so a
-mixed or Black block always labels the side beside the square name.
+mixed or Black block always labels the side beside the square name. The
+colour carries it too: on a board drill the square name and the label are
+written in white letters when you play White and black letters when you play
+Black, so the side registers before the label is read.
 
 Acquisition uses **Incremental Rehearsal**: one new item reinserted among knowns
 at ladder depth 5, ~20 presentations per item, 4 new squares per session, batched

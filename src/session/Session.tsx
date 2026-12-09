@@ -314,8 +314,14 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
           height: an empty board looks identical from both sides, so a mixed
           block MUST say which side you are on, and a Black block says it too. */}
       {(trial.stimulus.kind === 'text' || sideLabelled) && (
-        <div className="session__stimulus">
-          {trial.stimulus.kind === 'text' && <span>{trial.stimulus.text}</span>}
+        <div
+          className={`session__stimulus ${
+            trial.showBoard ? `session__stimulus--${trial.orientation}` : ''
+          }`}
+        >
+          {trial.stimulus.kind === 'text' && (
+            <span className="session__name">{trial.stimulus.text}</span>
+          )}
           {sideLabelled && (
             <span className={`session__side session__side--${trial.orientation}`}>
               {trial.orientation === 'white' ? 'as White' : 'as Black'}
