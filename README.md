@@ -8,8 +8,11 @@ device.
 
 The simplest exercise is one tap from the first screen: you are shown a square
 name like **h1** and tap it on an empty board (bottom-right, from White's side).
-From there the drills climb step by step — square names from both sides, square
-colours without a board, diagonals, then the knight's moves.
+Pick **White**, **Black** or **Mixed** — mixed flips the board at random and
+tells you which side you are on. From there the drills climb step by step:
+square colours without a board, diagonals, bishop and knight sight, knight and
+bishop routes, and the classic knight-vs-queen tour. Every exercise is open
+from the first visit.
 
 Built for a specific learner: a ~1400-rated player who has real tactical ability
 but never learned algebraic notation. See [DESIGN.md](DESIGN.md) for the research
@@ -20,7 +23,7 @@ behind the curriculum and the honest timeline.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 205 tests
+npm test           # 239 tests
 npm run build      # production bundle + service worker
 ```
 
@@ -76,21 +79,33 @@ so the app grades you against yourself.
   touch the DOM. This is what lets later stages present the same item as a text
   slot, a board mark, or audio without a rewrite.
 - `src/lib/session.ts` — trial sequencing and the fatigue detector.
+- `src/lib/routes.ts` — Stage 5 item pools (knight and bishop routes),
+  stratified so that how far apart two squares look never gives the answer.
+- `src/lib/knightQueen.ts` — the knight-vs-queen tour: attacked squares,
+  shortest safe routes, move judging.
 - `src/lib/composer.ts` — the daily session: mastery model, stage inference,
   baseline-calibrated gates, warm-up/core/bridge composition.
 - `src/lib/durability.ts` — storage persistence and backup/restore.
 
 ## What's built
 
-Stage 0 (anchors + motor calibration), Stage 1 (the 64 square names, both
-orientations), Stage 2 (square colour), Stage 3 (diagonals: step, same
-diagonal?, end of the diagonal — all board-free) and Stage 4 (knight sight:
-tap the knight's exact move set, no misses, no extras, both orientations),
-each with a from-zero walkthrough, on top of the full instrumentation spine.
+| Stage | Exercises |
+|---|---|
+| 0 | Intro to coordinates, tap-speed calibration |
+| 1 | Find the square, Name the square — White, Black or Mixed |
+| 2 | Light or dark (no board) |
+| 3 | Diagonal step, Same diagonal?, End of the diagonal (no board) |
+| 4 | Knight sight (White / Black / Mixed), Bishop sight on a colourless board |
+| 5 | Knight route (on a board, then blind), Bishop route (blind: 1, 2 or never) |
+| — | Knight vs queen: tour every square a queen on d5 does not attack |
 
-Stages 5–9 — routes and intersections, position holding, move-stream
-tracking, blindfold tactics, full blindfold play — are specified in
-[DESIGN.md](DESIGN.md) but not yet implemented.
+Mixed practice credits each answer to its own side, so it moves the same
+ratings and heatmaps as practising White or Black alone. A wrong answer on
+the board version of Knight route numbers one shortest route.
+
+Stages 6–9 — position holding, move-stream tracking, blindfold tactics, full
+blindfold play — are specified in [DESIGN.md](DESIGN.md) but not yet
+implemented.
 
 ## Notes on the training
 

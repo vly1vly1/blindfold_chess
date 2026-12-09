@@ -36,6 +36,7 @@ const MULTI_BOARD_TAPS = 6;
 
 /** How many motor actions one answer costs, by input mode. */
 export function motorTaps(drill: Drill): number {
+  if (drill.motorTaps !== undefined) return drill.motorTaps;
   const input = drill.build(drill.items[0]).input;
   switch (input.kind) {
     case 'coord-keypad':
@@ -104,7 +105,7 @@ export function stageDrills(stage: number): Drill[] {
   return Object.values(DRILLS).filter((d) => d.stage === stage && d.id !== 'motor-cal');
 }
 
-const STAGES = [1, 2, 3, 4];
+const STAGES = [1, 2, 3, 4, 5];
 
 /**
  * The lowest stage with an unmastered drill — where practice belongs today.
@@ -125,7 +126,15 @@ export type BlockRole = 'warm-up' | 'core' | 'bridge';
 
 export type SessionBlock = {
   role: BlockRole;
+  /** The drill that names the block — instruction, feedback timing, label. */
   drillId: DrillId;
+  /**
+   * Mixed practice: every trial is drawn at random from one of these drills
+   * (White and Black versions of the same exercise). Each answer is credited
+   * to the drill that produced it, so mixed practice moves the same ratings,
+   * heatmaps and mastery as practising either side alone.
+   */
+  mix?: readonly DrillId[];
   trialCount: number;
   /**
    * Wall-clock budget for the block. The runner ends the block once this is
@@ -202,8 +211,16 @@ export function composeSession(profile: Profile, now: number): SessionPlan {
   const stage = Math.min(currentStage(profile), STAGES[STAGES.length - 1]);
   const core = coreDrill(profile, stage);
 
+  // The most chess-like drill built so far; once real positions exist this
+  // becomes a position or tactic. Off the knight only when knight sight IS
+  // the core, so the bridge never repeats it. Chosen before the warm-up so
+  // the warm-up rotation can leave it out — otherwise every week or two the
+  // session would open and close on the same drill.
+  const bridgeId: DrillId =
+    core.id === 'knight-white' || core.id === 'knight-black' ? 'same-diag' : 'knight-white';
+
   const mastered = STAGES.flatMap(stageDrills).filter(
-    (d) => d.id !== core.id && isMastered(profile, d.id),
+    (d) => d.id !== core.id && d.id !== bridgeId && isMastered(profile, d.id),
   );
   const dayIndex = Math.floor(now / 86_400_000);
 
@@ -242,9 +259,6 @@ export function composeSession(profile: Profile, now: number): SessionPlan {
     maxSeconds: CORE_SECONDS,
   });
 
-  // The most chess-like drill built so far; once Stage 5+ exists this becomes
-  // a real position or tactic. Skipped only if it would repeat the core.
-  const bridgeId: DrillId = core.stage < 4 ? 'knight-white' : 'same-diag';
   if (bridgeId !== core.id) {
     blocks.push({ role: 'bridge', drillId: bridgeId, trialCount: BRIDGE_TRIALS });
   }

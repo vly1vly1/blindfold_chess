@@ -69,7 +69,9 @@ arrives at Stage 2 and then becomes the daily warm-up forever.
 | 3 | Lines — files, ranks, diagonals | 4–6 weeks | ≥95%, diagonal walk ≤1200 ms/square |
 |   | *As built: diagonals only (step / same-diagonal? / end). File and rank structure is already trained by the Stage 1 keypad, and every rank/file relation reduces to letter/number arithmetic — drilling it separately would train the notation, not the board. The 1200 ms/square walk gate assumed speech; with the two-tap keypad the step deadline is 2000 ms.* | | |
 | 4 | Single-piece geometry | 3–4 weeks | Knight sight ≥95% exact set (no misses, no extras) |
+|   | *As built: knight sight in both orientations plus bishop sight. Bishop sight runs on a board with no square colours, because the colour pattern draws the diagonals and turns the drill into eyesight. One orientation only: the origin is marked and diagonals look the same from either side.* | | |
 | 5 | Routes & intersections | 3–4 weeks | Min-moves ≥95% median ≤2500 ms |
+|   | *As built: knight route seen (knight and ringed target on a board, no coordinates; a wrong answer numbers one shortest route), knight route blind (names only, answers 1–6), bishop route blind (1, 2 or never). Pools are stratified by distance so separation never gives the answer away, and the knight pool reserves close-but-slow traps (a1→b2 is four moves). Intersections are not built yet. The knight-vs-queen tour (queen d5, knight from h8, visit every safe square in reading order) sits beside the stages as a board-vision workout.* | | |
 | 6 | Position holding | 4–6 weeks | 3×3 block recall 100%, quadrant ≥95% |
 | 7 | **Move-stream tracking (ply lag)** | 6–10 weeks | Survive 20 ply at fixed tempo, ≥90% checkpoints, 3 consecutive games |
 | 8 | Blindfold tactics | 8–12 weeks | ≥70% on 800–1000 rated blindfold puzzles |
@@ -115,6 +117,13 @@ A fast correct answer scores w=1; a fast *wrong* answer scores w=0 (this kills
 the 50% guessing exploit on binary colour questions); any slow answer converges
 to 0.5 (uninformative). Select the item minimising `|P − 0.80|`, never repeating
 the immediately previous item.
+
+**Mixed orientation.** Find, name and knight sight can run White, Black or
+mixed. A mixed block draws each trial from either side at random and credits
+it to that side's own drill, so orientation stays the separate skill the
+measurements say it is (separate ratings, separate gates) while the learner
+also practises switching. An empty board looks the same from both sides, so a
+mixed or Black block always labels the side beside the square name.
 
 Acquisition uses **Incremental Rehearsal**: one new item reinserted among knowns
 at ladder depth 5, ~20 presentations per item, 4 new squares per session, batched

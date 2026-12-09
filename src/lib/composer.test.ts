@@ -51,6 +51,8 @@ describe('motorTaps', () => {
     expect(motorTaps(DRILLS['name-white'])).toBe(2);
     expect(motorTaps(DRILLS['diag-step'])).toBe(2);
     expect(motorTaps(DRILLS['knight-white'])).toBe(6);
+    expect(motorTaps(DRILLS['bishop-sight'])).toBe(10); // declared: bigger sets
+    expect(motorTaps(DRILLS['knight-route'])).toBe(1); // one choice button
   });
 });
 
@@ -115,9 +117,14 @@ describe('currentStage', () => {
     expect(currentStage(profileWith([...STAGE_1, 'colour']))).toBe(3);
   });
 
+  it('reaches the routes stage after single-piece geometry', () => {
+    const upTo4 = [1, 2, 3, 4].flatMap((s) => stageDrills(s).map((d) => d.id));
+    expect(currentStage(profileWith(upTo4))).toBe(5);
+  });
+
   it('runs past the last built stage when everything is mastered', () => {
-    const all = [1, 2, 3, 4].flatMap((s) => stageDrills(s).map((d) => d.id));
-    expect(currentStage(profileWith(all))).toBe(5);
+    const all = [1, 2, 3, 4, 5].flatMap((s) => stageDrills(s).map((d) => d.id));
+    expect(currentStage(profileWith(all))).toBe(6);
   });
 });
 
@@ -183,12 +190,38 @@ describe('composeSession', () => {
     expect(plan.blocks[1].trialCount).toBeLessThanOrEqual(24);
   });
 
-  it('keeps drilling stage 4 after everything is mastered, without repeats', () => {
-    const all = [1, 2, 3, 4].flatMap((s) => stageDrills(s).map((d) => d.id));
+  it('puts the knight bridge back once routes are the core', () => {
+    const upTo4 = [1, 2, 3, 4].flatMap((s) => stageDrills(s).map((d) => d.id));
+    const plan = composeSession(profileWith(upTo4), 0);
+    expect(DRILLS[plan.blocks[1].drillId].stage).toBe(5);
+    expect(plan.blocks[2].drillId).toBe('knight-white');
+  });
+
+  it('keeps drilling the last stage after everything is mastered', () => {
+    const all = [1, 2, 3, 4, 5].flatMap((s) => stageDrills(s).map((d) => d.id));
     const plan = composeSession(profileWith(all), 0);
-    expect(DRILLS[plan.blocks[1].drillId].stage).toBe(4);
-    const ids = plan.blocks.map((b) => b.drillId);
-    expect(new Set(ids).size).toBe(ids.length);
+    expect(DRILLS[plan.blocks[1].drillId].stage).toBe(5);
+  });
+
+  it('never repeats a drill within a session, on any day', () => {
+    // The warm-up rotates daily, so a single day proves nothing: an earlier
+    // version opened and closed on knight sight every 11-13 days.
+    const up = (n: number) =>
+      Array.from({ length: n }, (_, i) => i + 1).flatMap((s) => stageDrills(s).map((d) => d.id));
+    const profiles: DrillId[][] = [
+      up(3),
+      [...up(3), 'knight-white'],
+      [...up(3), 'knight-white', 'knight-black'],
+      up(4),
+      up(5),
+    ];
+    for (const mastered of profiles) {
+      const p = profileWith(mastered);
+      for (let day = 0; day < 60; day++) {
+        const ids = composeSession(p, day * DAY).blocks.map((b) => b.drillId);
+        expect(new Set(ids).size).toBe(ids.length);
+      }
+    }
   });
 
   it('breaks core ties toward the drill with fewest attempts', () => {

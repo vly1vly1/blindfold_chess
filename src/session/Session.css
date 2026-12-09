@@ -77,8 +77,10 @@
  */
 .session__stimulus {
   height: 4rem;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
   font-size: 3rem;
   font-weight: 700;
   line-height: 1;
@@ -121,4 +123,26 @@
 
 .session__verdict--shown {
   opacity: 1;
+}
+
+/* Which side you are on, beside the square name. */
+.session__side {
+  padding: 0.3rem 0.8rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+}
+
+.session__side--white {
+  background: #f4f4f0;
+  color: #16181d;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+}
+
+.session__side--black {
+  background: #16181d;
+  color: #f4f4f0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3);
 }

@@ -8,7 +8,16 @@
  * mark, or (eventually) audio, without rewriting the drill.
  */
 
-import { ALL_SQUARES, knightMoves, onSameDiagonal, squareColor, type Square } from './board';
+import {
+  ALL_SQUARES,
+  bishopMoves,
+  knightDistance,
+  knightPath,
+  knightMoves,
+  onSameDiagonal,
+  squareColor,
+  type Square,
+} from './board';
 import {
   DIAG_END_ITEMS,
   DIAG_STEP_ITEMS,
@@ -20,6 +29,13 @@ import {
   parseStepItem,
   stepItemAnchor,
 } from './lines';
+import {
+  BISHOP_ROUTE_ITEMS,
+  BISHOP_ROUTE_OPTIONS,
+  KNIGHT_ROUTE_ITEMS,
+  KNIGHT_ROUTE_OPTIONS,
+  bishopRoute,
+} from './routes';
 
 export type DrillId =
   | 'motor-cal'
@@ -32,7 +48,11 @@ export type DrillId =
   | 'same-diag'
   | 'diag-end'
   | 'knight-white'
-  | 'knight-black';
+  | 'knight-black'
+  | 'bishop-sight'
+  | 'knight-route-board'
+  | 'knight-route'
+  | 'bishop-route';
 
 export type Stimulus =
   /** A short string in a fixed-geometry slot, e.g. "f3". */
@@ -44,6 +64,8 @@ export type InputMode =
   | { kind: 'board-tap' }
   | { kind: 'coord-keypad' }
   | { kind: 'binary'; options: readonly [string, string] }
+  /** A fixed row (or grid) of answer buttons, e.g. move counts 1-6. */
+  | { kind: 'choice'; options: readonly string[] }
   /** Toggle any number of squares on the board, then submit. */
   | { kind: 'multi-board' };
 
@@ -64,6 +86,19 @@ export type Trial = {
    * find-the-square, so the origin is anchored visually.
    */
   origin?: Square;
+  /**
+   * Render the board without square colours. The colour pattern draws every
+   * diagonal for you, so a diagonal drill on a coloured board measures
+   * eyesight, not geometry.
+   */
+  blankBoard?: boolean;
+  /** Piece glyphs to draw on the board, keyed by square. */
+  pieces?: Record<Square, string>;
+  /**
+   * Squares to number on the board after a WRONG answer — the worked
+   * solution, e.g. one shortest knight route. Never shown before answering.
+   */
+  reveal?: Square[];
 };
 
 export type Drill = {
@@ -86,6 +121,11 @@ export type Drill = {
   feedback?: { correct: number; wrong: number };
   /** Overrides the default trials per session, for heavier trial formats. */
   trialsPerSession?: number;
+  /**
+   * Taps one answer typically costs, when the input mode's default is wrong
+   * for this drill (a bishop's set is bigger than a knight's).
+   */
+  motorTaps?: number;
   items: readonly string[];
   build(itemId: string): Trial;
   /**
@@ -331,6 +371,141 @@ function knightSight(id: 'knight-white' | 'knight-black', orientation: 'white' |
 export const knightWhite = knightSight('knight-white', 'white');
 export const knightBlack = knightSight('knight-black', 'black');
 
+/** The sorted, comma-joined squares a bishop on `sq` reaches on an empty board. */
+export function bishopSet(sq: Square): string {
+  return [...bishopMoves(sq)].sort().join(',');
+}
+
+/**
+ * Bishop sight: tap every square the bishop reaches, exact set, on a board
+ * with NO square colours. With colours on, the diagonals are drawn for you
+ * and a 1400 player just traces them with their eyes; without colours the
+ * geometry has to come from your head, which is the skill blindfold needs.
+ *
+ * One orientation only: the origin is marked on the board, and diagonals look
+ * the same from either side, so a Black version would train nothing new.
+ */
+export const bishopSight: Drill = {
+  id: 'bishop-sight',
+  name: 'Bishop sight',
+  shortName: 'Bishop',
+  instruction: 'No colours. Tap every square the bishop reaches, then Done.',
+  stage: 4,
+  // 7-13 squares (8.75 on average) plus Done: about ten taps, so the budget
+  // scales from the knight's eight seconds for six.
+  deadlineMs: 13_000,
+  interruptedMs: 40_000,
+  feedback: { correct: 600, wrong: 3000 },
+  trialsPerSession: 16,
+  motorTaps: 10,
+  items: SQUARES,
+  build: (itemId) => ({
+    drillId: 'bishop-sight',
+    itemId,
+    stimulus: { kind: 'text', text: `♝ ${itemId}` },
+    input: { kind: 'multi-board' },
+    expected: bishopSet(itemId),
+    orientation: 'white',
+    showBoard: true,
+    origin: itemId,
+    blankBoard: true,
+  }),
+};
+
+/**
+ * Stage 5 — knight routes, seen first. The board shows the knight and a
+ * ringed target, no coordinates: the question is pure knight geometry, the
+ * stepping stone to doing the same thing from square names alone.
+ */
+export const knightRouteBoard: Drill = {
+  id: 'knight-route-board',
+  name: 'Knight route',
+  shortName: 'Route ♞',
+  instruction: 'Knight moves to the ringed square?',
+  stage: 5,
+  deadlineMs: 2500,
+  interruptedMs: 20_000,
+  feedback: { correct: 500, wrong: 1800 },
+  items: KNIGHT_ROUTE_ITEMS,
+  anchorOf: () => null,
+  build: (itemId) => {
+    const { a, b } = parsePairItem(itemId);
+    return {
+      drillId: 'knight-route-board',
+      itemId,
+      stimulus: { kind: 'mark', square: b },
+      input: { kind: 'choice', options: KNIGHT_ROUTE_OPTIONS },
+      expected: String(knightDistance(a, b)),
+      orientation: 'white',
+      showBoard: true,
+      origin: a,
+      pieces: { [a]: '♞' },
+      // The landing squares of one shortest route, target excluded (it
+      // already carries its ring).
+      reveal: knightPath(a, b).slice(1, -1),
+    };
+  },
+};
+
+/**
+ * The same question from names alone — no board. This is the blindfold
+ * version, and the DESIGN Stage 5 gate (min-moves, median ≤ 2500 ms).
+ */
+export const knightRoute: Drill = {
+  id: 'knight-route',
+  name: 'Knight route, blind',
+  shortName: 'Blind ♞',
+  instruction: 'Fewest knight moves from the first square to the second?',
+  stage: 5,
+  deadlineMs: 2500,
+  interruptedMs: 20_000,
+  feedback: { correct: 500, wrong: 1800 },
+  items: KNIGHT_ROUTE_ITEMS,
+  anchorOf: () => null,
+  build: (itemId) => {
+    const { a, b } = parsePairItem(itemId);
+    return {
+      drillId: 'knight-route',
+      itemId,
+      stimulus: { kind: 'text', text: `♞ ${a} → ${b}` },
+      input: { kind: 'choice', options: KNIGHT_ROUTE_OPTIONS },
+      expected: String(knightDistance(a, b)),
+      orientation: 'white',
+      showBoard: false,
+    };
+  },
+};
+
+/**
+ * Bishop routes, blind: one move (same diagonal), two (same colour), or never
+ * (opposite colours). Folds the colour drill and the diagonal drills into the
+ * one question a blindfold player actually asks about a bishop.
+ */
+export const bishopRouteDrill: Drill = {
+  id: 'bishop-route',
+  name: 'Bishop route, blind',
+  shortName: 'Blind ♝',
+  instruction: 'How many bishop moves from the first square to the second?',
+  stage: 5,
+  deadlineMs: 2500,
+  interruptedMs: 20_000,
+  feedback: { correct: 500, wrong: 1800 },
+  items: BISHOP_ROUTE_ITEMS,
+  anchorOf: () => null,
+  build: (itemId) => {
+    const { a, b } = parsePairItem(itemId);
+    return {
+      drillId: 'bishop-route',
+      itemId,
+      stimulus: { kind: 'text', text: `♝ ${a} → ${b}` },
+      input: { kind: 'choice', options: BISHOP_ROUTE_OPTIONS },
+      expected: bishopRoute(a, b),
+      orientation: 'white',
+      showBoard: false,
+    };
+  },
+};
+
 export const DRILLS: Record<DrillId, Drill> = {
   'motor-cal': motorCal,
   'find-white': findWhite,
@@ -343,6 +518,20 @@ export const DRILLS: Record<DrillId, Drill> = {
   'diag-end': diagEndDrill,
   'knight-white': knightWhite,
   'knight-black': knightBlack,
+  'bishop-sight': bishopSight,
+  'knight-route-board': knightRouteBoard,
+  'knight-route': knightRoute,
+  'bishop-route': bishopRouteDrill,
+};
+
+/** Drills that come in a White and a Black version, for the side picker. */
+export type SideFamily = 'find' | 'name' | 'knight';
+export type Side = 'white' | 'black' | 'mixed';
+
+export const SIDE_FAMILIES: Record<SideFamily, { white: DrillId; black: DrillId }> = {
+  find: { white: 'find-white', black: 'find-black' },
+  name: { white: 'name-white', black: 'name-black' },
+  knight: { white: 'knight-white', black: 'knight-black' },
 };
 
 /** Normalises a submitted answer so 'Light' and 'light' both compare equal. */
@@ -370,6 +559,10 @@ export function formatItem(drillId: DrillId, itemId: string): string {
   if (drillId === 'same-diag') {
     const { a, b } = parsePairItem(itemId);
     return `${a} · ${b}`;
+  }
+  if (drillId === 'knight-route' || drillId === 'knight-route-board' || drillId === 'bishop-route') {
+    const { a, b } = parsePairItem(itemId);
+    return `${a} → ${b}`;
   }
   return itemId;
 }

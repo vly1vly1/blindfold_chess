@@ -179,7 +179,7 @@ export default function Learn({ onDone }: LearnProps) {
           <button
             type="button"
             className="learn__back"
-            onPointerDown={() => setIndex(index - 1)}
+            onClick={() => setIndex(index - 1)}
           >
             Back
           </button>
@@ -187,7 +187,7 @@ export default function Learn({ onDone }: LearnProps) {
         <button
           type="button"
           className="learn__next"
-          onPointerDown={() => (last ? onDone() : setIndex(index + 1))}
+          onClick={() => (last ? onDone() : setIndex(index + 1))}
         >
           {last ? 'Measure my tap speed' : 'Got it'}
         </button>

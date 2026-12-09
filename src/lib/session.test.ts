@@ -6,11 +6,13 @@ import {
   FATIGUE_WINDOW,
   INTERRUPTED_MS,
   applyResult,
+  blockDrills,
   getRatings,
   isFatigued,
   isInterrupted,
   medianOf,
   motorBaselineFrom,
+  nextBlockTrial,
   nextItem,
   nextTrial,
   summariseSession,
@@ -310,5 +312,34 @@ describe('per-drill interruption threshold', () => {
     expect(isInterrupted(12_000)).toBe(true);
     expect(isInterrupted(12_000, 25_000)).toBe(false);
     expect(isInterrupted(INTERRUPTED_MS)).toBe(true);
+  });
+});
+
+describe('mixed blocks', () => {
+  it('draw from the block drill alone when there is no mix', () => {
+    expect(blockDrills({ drillId: 'find-white' })).toEqual(['find-white']);
+    expect(blockDrills({ drillId: 'find-white', mix: [] })).toEqual(['find-white']);
+  });
+
+  it('draw trials from both sides, each tagged with its own drill', () => {
+    const rng = makeRng(7);
+    const profile = emptyProfile(0);
+    const block = { drillId: 'find-white' as const, mix: ['find-white', 'find-black'] as const };
+    const seen = { white: 0, black: 0 };
+    for (let i = 0; i < 200; i++) {
+      const trial = nextBlockTrial(profile, block, rng)!;
+      expect(['find-white', 'find-black']).toContain(trial.drillId);
+      expect(trial.orientation).toBe(trial.drillId === 'find-white' ? 'white' : 'black');
+      seen[trial.orientation]++;
+    }
+    expect(seen.white).toBeGreaterThan(60);
+    expect(seen.black).toBeGreaterThan(60);
+  });
+
+  it('credit each answer to the side that produced it', () => {
+    let profile = emptyProfile(0);
+    profile = applyResult(profile, result({ drillId: 'find-black', itemId: 'a1', expected: 'a1', answer: 'a1' }));
+    expect(profile.stats['find-black']?.a1?.attempts).toBe(1);
+    expect(profile.stats['find-white']).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_SQUARES, isLightSquare, knightMoves, type Square } from './board';
-import { DRILLS, isCorrect, type Drill, type DrillId } from './drills';
+import { ALL_SQUARES, bishopMoves, isLightSquare, knightDistance, knightMoves, type Square } from './board';
+import { DRILLS, SIDE_FAMILIES, formatItem, isCorrect, type Drill, type DrillId } from './drills';
+import { parsePairItem } from './lines';
 
 const ALL: Drill[] = Object.values(DRILLS);
 
@@ -176,6 +177,97 @@ describe('knight sight drills', () => {
   it('never lists the origin among the answers', () => {
     for (const sq of drill.items) {
       expect(drill.build(sq).expected.split(',')).not.toContain(sq);
+    }
+  });
+});
+
+describe('answer buttons', () => {
+  it('always offer the expected answer', () => {
+    for (const drill of ALL) {
+      for (const item of drill.items) {
+        const trial = drill.build(item);
+        if (trial.input.kind !== 'binary' && trial.input.kind !== 'choice') continue;
+        const offered = trial.input.options.map((o) => o.toLowerCase());
+        expect(offered).toContain(trial.expected.toLowerCase());
+      }
+    }
+  });
+});
+
+describe('bishop sight', () => {
+  const drill = DRILLS['bishop-sight'];
+
+  it('expects exactly the bishop squares, on a board with no colours', () => {
+    for (const sq of ['a1', 'd4', 'h8', 'c1'] as Square[]) {
+      const trial = drill.build(sq);
+      expect(trial.expected.split(',').sort()).toEqual([...bishopMoves(sq)].sort());
+      expect(trial.blankBoard).toBe(true);
+      expect(trial.origin).toBe(sq);
+      expect(trial.input.kind).toBe('multi-board');
+    }
+  });
+
+  it('rejects a set with one square missing', () => {
+    const trial = drill.build('d4');
+    const missing = trial.expected.split(',').slice(1).join(',');
+    expect(isCorrect(trial, missing)).toBe(false);
+  });
+});
+
+describe('route drills', () => {
+  it('knight route counts the fewest knight moves', () => {
+    for (const id of ['knight-route', 'knight-route-board'] as DrillId[]) {
+      const drill = DRILLS[id];
+      for (const item of drill.items) {
+        const { a, b } = parsePairItem(item);
+        expect(drill.build(item).expected).toBe(String(knightDistance(a, b)));
+      }
+    }
+  });
+
+  it('shows a board only in the seen version', () => {
+    const item = DRILLS['knight-route'].items[0];
+    const { a, b } = parsePairItem(item);
+    const seen = DRILLS['knight-route-board'].build(item);
+    expect(seen.showBoard).toBe(true);
+    expect(seen.origin).toBe(a);
+    expect(seen.pieces).toEqual({ [a]: '♞' });
+    expect(seen.stimulus).toEqual({ kind: 'mark', square: b });
+    // The blind version must not show the board, and the seen version must
+    // not print the square names — each would leak the other's skill.
+    expect(DRILLS['knight-route'].build(item).showBoard).toBe(false);
+    expect(DRILLS['bishop-route'].build(DRILLS['bishop-route'].items[0]).showBoard).toBe(false);
+  });
+
+  it('reveals one shortest knight route, only for the board version', () => {
+    const drill = DRILLS['knight-route-board'];
+    for (const item of drill.items) {
+      const { a, b } = parsePairItem(item);
+      const trial = drill.build(item);
+      const steps = [a, ...(trial.reveal ?? []), b];
+      expect(steps.length - 1).toBe(knightDistance(a, b));
+      for (let i = 1; i < steps.length; i++) {
+        expect(knightMoves(steps[i - 1])).toContain(steps[i]);
+      }
+    }
+    expect(DRILLS['knight-route'].build(DRILLS['knight-route'].items[0]).reveal).toBeUndefined();
+  });
+
+  it('formats pairs as from → to', () => {
+    expect(formatItem('knight-route', 'b1|f5')).toBe('b1 → f5');
+    expect(formatItem('bishop-route', 'c1|h6')).toBe('c1 → h6');
+  });
+});
+
+describe('side families', () => {
+  it('pair a White drill with its Black twin', () => {
+    for (const { white, black } of Object.values(SIDE_FAMILIES)) {
+      const w = DRILLS[white];
+      const b = DRILLS[black];
+      expect(w.build(w.items[0]).orientation).toBe('white');
+      expect(b.build(b.items[0]).orientation).toBe('black');
+      expect(w.items).toEqual(b.items);
+      expect(w.instruction).toBe(b.instruction);
     }
   });
 });

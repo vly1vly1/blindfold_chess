@@ -6,7 +6,7 @@ import type { Square } from '../lib/board';
 import type { SessionBlock } from '../lib/composer';
 import { DRILLS, isCorrect, type Trial } from '../lib/drills';
 import { makeRng, randomSeed } from '../lib/rng';
-import { applyResult, isFatigued, nextTrial, type TrialResult } from '../lib/session';
+import { applyResult, isFatigued, nextBlockTrial, type TrialResult } from '../lib/session';
 import type { Profile } from '../lib/storage';
 import './Session.css';
 
@@ -51,7 +51,7 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       block's first trial is only captured after the learner taps Continue. */
   const [resting, setResting] = useState(false);
   const [trial, setTrial] = useState<Trial | null>(() =>
-    nextTrial(profile, plan[0].drillId, rng),
+    nextBlockTrial(profile, plan[0], rng),
   );
   const [feedback, setFeedback] = useState<{
     correct: boolean;
@@ -137,7 +137,10 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       }
 
       const result: TrialResult = {
-        drillId: block.drillId,
+        // Credited to the drill that produced the trial: in a mixed block
+        // that is the White or Black version, never the block's label.
+        drillId: trial.drillId,
+        block: blockIdx,
         itemId: trial.itemId,
         expected: trial.expected,
         answer: value,
@@ -161,7 +164,7 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
         Date.now() - blockStartedAt.current >= block.maxSeconds * 1250;
       const blockOver = blockDone >= block.trialCount || overTime;
       const lastBlock = blockIdx === plan.length - 1;
-      const flash = drill.feedback ?? FEEDBACK_MS;
+      const flash = DRILLS[trial.drillId].feedback ?? FEEDBACK_MS;
 
       flashTimer.current = window.setTimeout(
         () => {
@@ -179,19 +182,19 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
             setResting(true);
             setTrial(null);
           } else {
-            setTrial(nextTrial(working.current, block.drillId, rng, trial.itemId));
+            setTrial(nextBlockTrial(working.current, block, rng, trial.itemId));
           }
         },
         correct ? flash.correct : flash.wrong,
       );
     },
-    [trial, feedback, resting, block, blockIdx, plan.length, drill.feedback, rng, complete],
+    [trial, feedback, resting, block, blockIdx, plan.length, rng, complete],
   );
 
   const startBlock = useCallback(() => {
     setResting(false);
     blockStartedAt.current = Date.now();
-    setTrial(nextTrial(working.current, plan[blockIdx].drillId, rng));
+    setTrial(nextBlockTrial(working.current, plan[blockIdx], rng));
   }, [plan, blockIdx, rng]);
 
   /** Multi-board input: taps build the answer set instead of submitting. */
@@ -282,8 +285,19 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       for (const sq of selection) marks[sq] = { tone: 'selected' };
     }
   }
+  // A wrong answer shows its worked solution, numbered in order.
+  if (feedback && !feedback.correct && trial.reveal) {
+    trial.reveal.forEach((sq, i) => {
+      marks[sq] = { tone: 'hint', label: String(i + 1) };
+    });
+  }
   // The piece's home square; painted last so nothing overwrites the anchor.
   if (trial.origin) marks[trial.origin] = { tone: 'origin' };
+
+  // Within an unmixed block the orientation never changes, so this is
+  // constant for the whole block.
+  const sideLabelled =
+    trial.showBoard && ((block.mix?.length ?? 0) > 1 || trial.orientation === 'black');
 
   return (
     <div className="session">
@@ -292,14 +306,29 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       <p className="session__instruction">{drill.instruction}</p>
 
       {/* Fixed-geometry slot: it must never resize, or the layout shifts and the
-          next trial's tap target moves. */}
-      <div className="session__stimulus">
-        {trial.stimulus.kind === 'text' ? trial.stimulus.text : ' '}
-      </div>
+          next trial's tap target moves. Whether it exists depends only on the
+          drill and the block (text stimulus, side label), never on the trial,
+          so it is there for every trial of a block or for none.
+
+          The side label lives here, beside the square name, so it costs no
+          height: an empty board looks identical from both sides, so a mixed
+          block MUST say which side you are on, and a Black block says it too. */}
+      {(trial.stimulus.kind === 'text' || sideLabelled) && (
+        <div className="session__stimulus">
+          {trial.stimulus.kind === 'text' && <span>{trial.stimulus.text}</span>}
+          {sideLabelled && (
+            <span className={`session__side session__side--${trial.orientation}`}>
+              {trial.orientation === 'white' ? 'as White' : 'as Black'}
+            </span>
+          )}
+        </div>
+      )}
 
       {trial.showBoard && (
         <Board
           orientation={trial.orientation}
+          blankColours={trial.blankBoard}
+          contents={trial.pieces}
           marks={marks}
           disabled={!!feedback}
           onSquareTap={
@@ -312,11 +341,12 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
         />
       )}
 
+
       <div className="session__answer">
         {trial.input.kind === 'coord-keypad' && (
           <CoordKeypad onSubmit={answer} disabled={!!feedback} resetKey={trial} />
         )}
-        {trial.input.kind === 'binary' && (
+        {(trial.input.kind === 'binary' || trial.input.kind === 'choice') && (
           <BinaryChoice
             options={trial.input.options}
             onChoose={answer}

@@ -20,12 +20,16 @@ import {
   updateRatings,
   type Candidate,
 } from './elo';
-import type { Rng } from './rng';
+import { pick, type Rng } from './rng';
+import type { SessionBlock } from './composer';
 import { getStat, recordAttempt, type StatMap } from './stats';
 import type { DrillRatings, Profile } from './storage';
 
 export type TrialResult = {
+  /** The drill that produced the trial — in a mixed block, White or Black. */
   drillId: DrillId;
+  /** Index of the plan block it was answered in, for per-block reporting. */
+  block?: number;
   itemId: string;
   expected: string;
   answer: string;
@@ -81,6 +85,25 @@ export function nextTrial(
 ): Trial | null {
   const itemId = nextItem(profile, drillId, rng, previousId);
   return itemId === null ? null : DRILLS[drillId].build(itemId);
+}
+
+/** The drills a block draws its trials from. */
+export function blockDrills(block: Pick<SessionBlock, 'drillId' | 'mix'>): readonly DrillId[] {
+  return block.mix?.length ? block.mix : [block.drillId];
+}
+
+/**
+ * The next trial of a block. A mixed block first picks a side at random, then
+ * lets that side's own scheduler choose the item; `previousId` still stops the
+ * same square appearing twice running, whichever side it came from.
+ */
+export function nextBlockTrial(
+  profile: Profile,
+  block: Pick<SessionBlock, 'drillId' | 'mix'>,
+  rng: Rng,
+  previousId?: string,
+): Trial | null {
+  return nextTrial(profile, pick(blockDrills(block), rng), rng, previousId);
 }
 
 /**

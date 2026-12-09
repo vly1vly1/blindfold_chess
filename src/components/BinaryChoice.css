@@ -19,6 +19,15 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Two rows of answers must still fit under a full-width board on a small phone. */
+.binary--compact {
+  gap: 0.5rem;
+}
+
+.binary--compact .binary__button {
+  min-height: 3.25rem;
+}
+
 .binary__button:disabled {
   opacity: 0.4;
   cursor: default;

@@ -139,14 +139,14 @@ export default function LearnLines({ onDone, onBack }: LearnLinesProps) {
         <button
           type="button"
           className="learn__back"
-          onPointerDown={() => (index === 0 ? onBack() : setIndex(index - 1))}
+          onClick={() => (index === 0 ? onBack() : setIndex(index - 1))}
         >
           Back
         </button>
         <button
           type="button"
           className="learn__next"
-          onPointerDown={() => (last ? onDone() : setIndex(index + 1))}
+          onClick={() => (last ? onDone() : setIndex(index + 1))}
         >
           {last ? 'Try a step' : 'Got it'}
         </button>

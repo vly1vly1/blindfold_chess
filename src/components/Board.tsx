@@ -8,6 +8,19 @@ export type SquareMark = {
   label?: string;
 };
 
+/**
+ * Outline glyphs (♔♕♖♗♘♙) are hairlines that vanish on a dark square. White
+ * pieces are drawn as the solid glyph instead, filled white with a dark
+ * outline, so both colours read on both square colours.
+ */
+function pieceGlyph(text: string): { glyph: string; white: boolean } {
+  const code = text.codePointAt(0) ?? 0;
+  if (text.length === 1 && code >= 0x2654 && code <= 0x2659) {
+    return { glyph: String.fromCodePoint(code + 6), white: true };
+  }
+  return { glyph: text, white: false };
+}
+
 export type BoardProps = {
   /** false hides the piece/coordinate layer entirely — the blindfold state. */
   showCoordinates?: boolean;
@@ -84,12 +97,19 @@ function Board({
             onPointerDown={onSquareTap ? (e) => onSquareTap(sq, e.timeStamp) : undefined}
           >
             {showCoordinates && <span className="board__coord">{sq}</span>}
-            {contents?.[sq] && <span className="board__content">{contents[sq]}</span>}
+            {contents?.[sq] && <PieceContent text={contents[sq]} />}
             {mark?.label && <span className="board__mark-label">{mark.label}</span>}
           </button>
         );
       })}
     </div>
+  );
+}
+
+function PieceContent({ text }: { text: string }) {
+  const { glyph, white } = pieceGlyph(text);
+  return (
+    <span className={`board__content ${white ? 'board__content--white' : ''}`}>{glyph}</span>
   );
 }
 
