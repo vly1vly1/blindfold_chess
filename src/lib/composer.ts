@@ -105,7 +105,7 @@ export function stageDrills(stage: number): Drill[] {
   return Object.values(DRILLS).filter((d) => d.stage === stage && d.id !== 'motor-cal');
 }
 
-const STAGES = [1, 2, 3, 4, 5];
+const STAGES = [1, 2, 3, 4, 5, 6];
 
 /**
  * The lowest stage with an unmastered drill — where practice belongs today.

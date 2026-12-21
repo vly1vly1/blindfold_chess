@@ -5,6 +5,7 @@ import CoordKeypad from '../components/CoordKeypad';
 import type { Square } from '../lib/board';
 import type { SessionBlock } from '../lib/composer';
 import { DRILLS, isCorrect, type Trial } from '../lib/drills';
+import { moveAnswer } from '../lib/notation';
 import { makeRng, randomSeed } from '../lib/rng';
 import { applyResult, isFatigued, nextBlockTrial, type TrialResult } from '../lib/session';
 import type { Profile } from '../lib/storage';
@@ -123,6 +124,9 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       // For set answers the expected string is too long for the verdict line;
       // summarise the damage instead — the board feedback shows the detail.
       let detail: string | undefined;
+      if (trial.input.kind === 'move-taps' && !correct) {
+        detail = trial.expected.replace('-', ' → ');
+      }
       if (trial.input.kind === 'multi-board' && !correct) {
         const expected = new Set(trial.expected.split(','));
         const chosen = value ? value.split(',') : [];
@@ -212,6 +216,34 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
   );
 
   /**
+   * Move input: the first tap picks the piece, the second submits. Tapping
+   * the picked square again drops it, and tapping another piece of the same
+   * colour switches to it, as in any chess app — so a mis-pick costs time,
+   * not a wrong answer.
+   */
+  const tapMove = useCallback(
+    (sq: Square, timeStamp: number) => {
+      if (!trial || feedback) return;
+      const [from] = selection;
+      if (from === undefined) {
+        setSelection(new Set([sq]));
+        return;
+      }
+      if (from === sq) {
+        setSelection(new Set());
+        return;
+      }
+      const side = (s: Square) => pieceSide(trial.pieces?.[s]);
+      if (side(sq) !== null && side(sq) === side(from)) {
+        setSelection(new Set([sq]));
+        return;
+      }
+      answer(moveAnswer(from, sq), timeStamp);
+    },
+    [trial, feedback, selection, answer],
+  );
+
+  /**
    * Stopping early must never throw away work. Someone who answers 25 of 40 and
    * has to get off the train keeps those 25 — discarding them would also corrupt
    * the streak, which is the one number that has to stay trustworthy.
@@ -285,6 +317,24 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       for (const sq of selection) marks[sq] = { tone: 'selected' };
     }
   }
+  if (trial.input.kind === 'move-taps') {
+    if (feedback) {
+      const [from, to] = trial.expected.split('-');
+      const [gaveFrom, gaveTo] = feedback.answer.split('-');
+      if (feedback.correct) {
+        marks[from] = { tone: 'correct' };
+        marks[to] = { tone: 'correct' };
+      } else {
+        // Red where the taps went, gold ring on the real move.
+        marks[gaveFrom] = { tone: 'wrong' };
+        marks[gaveTo] = { tone: 'wrong' };
+        marks[from] = { tone: 'target' };
+        marks[to] = { tone: 'target' };
+      }
+    } else {
+      for (const sq of selection) marks[sq] = { tone: 'selected' };
+    }
+  }
   // A wrong answer shows its worked solution, numbered in order.
   if (feedback && !feedback.correct && trial.reveal) {
     trial.reveal.forEach((sq, i) => {
@@ -342,7 +392,9 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
               ? answer
               : trial.input.kind === 'multi-board'
                 ? (sq) => toggle(sq)
-                : undefined
+                : trial.input.kind === 'move-taps'
+                  ? tapMove
+                  : undefined
           }
         />
       )}
@@ -383,4 +435,13 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
       </div>
     </div>
   );
+}
+
+/** Which side a board glyph belongs to, or null for an empty square. */
+function pieceSide(glyph: string | undefined): 'white' | 'black' | null {
+  if (!glyph) return null;
+  const code = glyph.codePointAt(0) ?? 0;
+  if (code >= 0x2654 && code <= 0x2659) return 'white';
+  if (code >= 0x265a && code <= 0x265f) return 'black';
+  return null;
 }

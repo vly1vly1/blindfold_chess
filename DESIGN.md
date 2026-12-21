@@ -73,6 +73,7 @@ arrives at Stage 2 and then becomes the daily warm-up forever.
 | 5 | Routes & intersections | 3–4 weeks | Min-moves ≥95% median ≤2500 ms |
 |   | *As built: knight route seen (knight and ringed target on a board, no coordinates; a wrong answer numbers one shortest route), knight route blind (names only, answers 1–6), bishop route blind (1, 2 or never). Pools are stratified by distance so separation never gives the answer away, and the knight pool reserves close-but-slow traps (a1→b2 is four moves). Intersections are not built yet. The knight-vs-queen tour (queen d5, knight from h8, visit every safe square in reading order) sits beside the stages as a board-vision workout.* | | |
 | 6 | Position holding | 4–6 weeks | 3×3 block recall 100%, quadrant ≥95% |
+|   | *As built so far: reading notation comes first. A real opening position and the next move in SAN ("9… Nbd7", "O-O-O", "Bxc3+"); tap the piece that moves, then its square, White, Black or mixed. Every later stage arrives as notation and the learner has never read it, so this is the on-ramp to Stage 7. 354 positions from 16 frozen opening lines (`src/lib/notation.ts`). Position holding itself is not built yet.* | | |
 | 7 | **Move-stream tracking (ply lag)** | 6–10 weeks | Survive 20 ply at fixed tempo, ≥90% checkpoints, 3 consecutive games |
 | 8 | Blindfold tactics | 8–12 weeks | ≥70% on 800–1000 rated blindfold puzzles |
 | 9 | Full blindfold game | open-ended | Legal 30-move game, ≤3 illegal attempts, 0 reveals |

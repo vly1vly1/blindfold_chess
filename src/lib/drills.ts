@@ -36,6 +36,7 @@ import {
   KNIGHT_ROUTE_OPTIONS,
   bishopRoute,
 } from './routes';
+import { NOTATION_ITEMS, moveAnswer, moveLabel, notationItem, piecesFromFen } from './notation';
 
 export type DrillId =
   | 'motor-cal'
@@ -52,7 +53,9 @@ export type DrillId =
   | 'bishop-sight'
   | 'knight-route-board'
   | 'knight-route'
-  | 'bishop-route';
+  | 'bishop-route'
+  | 'notation-white'
+  | 'notation-black';
 
 export type Stimulus =
   /** A short string in a fixed-geometry slot, e.g. "f3". */
@@ -67,7 +70,9 @@ export type InputMode =
   /** A fixed row (or grid) of answer buttons, e.g. move counts 1-6. */
   | { kind: 'choice'; options: readonly string[] }
   /** Toggle any number of squares on the board, then submit. */
-  | { kind: 'multi-board' };
+  | { kind: 'multi-board' }
+  /** Two board taps, from-square then to-square; the answer is "from-to". */
+  | { kind: 'move-taps' };
 
 export type Trial = {
   drillId: DrillId;
@@ -506,6 +511,54 @@ export const bishopRouteDrill: Drill = {
   },
 };
 
+/**
+ * Stage 6 — reading notation. A real opening position and the next move in
+ * algebraic notation ("9… Nbd7"); tap the piece that moves, then where it
+ * goes. Castling is the king's move.
+ *
+ * Every later stage arrives as notation, and the learner has never read it:
+ * the piece letter, the disambiguating file in Nbd7, the x of a capture and
+ * the dot-or-ellipsis that says whose move it is all have to become as
+ * automatic as the square names. The destination alone would be the find
+ * drill again; the source square is where notation has to be parsed.
+ *
+ * Sighted, on purpose: this is a stepping stone to following moves blind,
+ * and the side picker drills the same positions from either side.
+ */
+function notationDrill(id: 'notation-white' | 'notation-black', orientation: 'white' | 'black'): Drill {
+  return {
+    id,
+    name: orientation === 'white' ? 'Read the move' : 'Read the move (Black)',
+    shortName: orientation === 'white' ? 'Move' : 'Move ·B',
+    instruction: 'Tap the piece that moves, then where it goes.',
+    stage: 6,
+    // Parse the notation, find the piece, then two taps.
+    deadlineMs: 4000,
+    interruptedMs: 20_000,
+    feedback: { correct: 500, wrong: 2200 },
+    trialsPerSession: 30,
+    motorTaps: 2,
+    items: NOTATION_ITEMS,
+    anchorOf: (itemId) => notationItem(itemId).to,
+    build: (itemId) => {
+      const item = notationItem(itemId);
+      return {
+        drillId: id,
+        itemId,
+        stimulus: { kind: 'text', text: moveLabel(item) },
+        input: { kind: 'move-taps' },
+        expected: moveAnswer(item.from, item.to),
+        orientation,
+        showBoard: true,
+        pieces: piecesFromFen(item.fen),
+      };
+    },
+  };
+}
+
+export const notationWhite = notationDrill('notation-white', 'white');
+export const notationBlack = notationDrill('notation-black', 'black');
+
 export const DRILLS: Record<DrillId, Drill> = {
   'motor-cal': motorCal,
   'find-white': findWhite,
@@ -522,16 +575,19 @@ export const DRILLS: Record<DrillId, Drill> = {
   'knight-route-board': knightRouteBoard,
   'knight-route': knightRoute,
   'bishop-route': bishopRouteDrill,
+  'notation-white': notationWhite,
+  'notation-black': notationBlack,
 };
 
 /** Drills that come in a White and a Black version, for the side picker. */
-export type SideFamily = 'find' | 'name' | 'knight';
+export type SideFamily = 'find' | 'name' | 'knight' | 'notation';
 export type Side = 'white' | 'black' | 'mixed';
 
 export const SIDE_FAMILIES: Record<SideFamily, { white: DrillId; black: DrillId }> = {
   find: { white: 'find-white', black: 'find-black' },
   name: { white: 'name-white', black: 'name-black' },
   knight: { white: 'knight-white', black: 'knight-black' },
+  notation: { white: 'notation-white', black: 'notation-black' },
 };
 
 /** Normalises a submitted answer so 'Light' and 'light' both compare equal. */
@@ -563,6 +619,9 @@ export function formatItem(drillId: DrillId, itemId: string): string {
   if (drillId === 'knight-route' || drillId === 'knight-route-board' || drillId === 'bishop-route') {
     const { a, b } = parsePairItem(itemId);
     return `${a} → ${b}`;
+  }
+  if (drillId === 'notation-white' || drillId === 'notation-black') {
+    return moveLabel(notationItem(itemId));
   }
   return itemId;
 }

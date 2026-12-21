@@ -11,7 +11,9 @@ shown a square name like **h1** and tap it on an empty board (bottom-right, from
 White's side). Pick **White**, **Black** or **Mixed** — mixed flips the board at
 random and tells you which side you are on. From there the drills climb step by step:
 square colours without a board, diagonals, bishop and knight sight, knight and
-bishop routes, and the classic knight-vs-queen tour. Every exercise is open
+bishop routes, the classic knight-vs-queen tour, and reading moves: a real
+opening position and a move like **9… Nbd7**, where you tap the piece that
+moves and then its square. Every exercise is open
 from the first visit.
 
 Built for a specific learner: a ~1400-rated player who has real tactical ability
@@ -23,7 +25,7 @@ behind the curriculum and the honest timeline.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 239 tests
+npm test           # 250 tests
 npm run build      # production bundle + service worker
 ```
 

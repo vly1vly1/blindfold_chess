@@ -198,9 +198,15 @@ describe('composeSession', () => {
   });
 
   it('keeps drilling the last stage after everything is mastered', () => {
+    const all = [1, 2, 3, 4, 5, 6].flatMap((s) => stageDrills(s).map((d) => d.id));
+    const plan = composeSession(profileWith(all), 0);
+    expect(DRILLS[plan.blocks[1].drillId].stage).toBe(6);
+  });
+
+  it('moves on to reading moves once the board geometry is mastered', () => {
     const all = [1, 2, 3, 4, 5].flatMap((s) => stageDrills(s).map((d) => d.id));
     const plan = composeSession(profileWith(all), 0);
-    expect(DRILLS[plan.blocks[1].drillId].stage).toBe(5);
+    expect(['notation-white', 'notation-black']).toContain(plan.blocks[1].drillId);
   });
 
   it('never repeats a drill within a session, on any day', () => {
@@ -214,6 +220,7 @@ describe('composeSession', () => {
       [...up(3), 'knight-white', 'knight-black'],
       up(4),
       up(5),
+      up(6),
     ];
     for (const mastered of profiles) {
       const p = profileWith(mastered);

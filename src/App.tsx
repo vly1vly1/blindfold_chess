@@ -262,7 +262,12 @@ function sidedPlan(family: SideFamily, side: Side): SessionBlock[] {
 
 /** The side picked per exercise, remembered between visits. Written only from the home screen. */
 const SIDES_KEY = 'blindfold-chess/sides/v1';
-const SIDE_DEFAULTS: Record<SideFamily, Side> = { find: 'white', name: 'white', knight: 'white' };
+const SIDE_DEFAULTS: Record<SideFamily, Side> = {
+  find: 'white',
+  name: 'white',
+  knight: 'white',
+  notation: 'white',
+};
 const SIDES: readonly Side[] = ['white', 'black', 'mixed'];
 
 function loadSides(): Record<SideFamily, Side> {
@@ -390,6 +395,17 @@ const DRILL_GROUPS: DrillGroup[] = [
         kind: 'knight-queen',
         title: 'Knight vs queen',
         subtitle: 'Tour every square the queen does not attack',
+      },
+    ],
+  },
+  {
+    title: 'Reading moves',
+    entries: [
+      {
+        kind: 'sided',
+        family: 'notation',
+        title: 'Read the move',
+        subtitle: '"9… Nbd7" in a real opening — tap the piece, then its square',
       },
     ],
   },
