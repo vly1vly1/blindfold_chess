@@ -20,6 +20,7 @@ import {
   type Side,
   type SideFamily,
 } from './lib/drills';
+import { learnStatus, recordTaught, type LearnStatus } from './lib/learnSquares';
 import { motorBaselineFrom, summariseSession, type TrialResult } from './lib/session';
 import { DEFAULT_GATE, medianLatency, summarise, worstByAnchor } from './lib/stats';
 import {
@@ -30,6 +31,7 @@ import {
   type Profile,
 } from './lib/storage';
 import Learn from './session/Learn';
+import ShowSquares from './session/ShowSquares';
 import LearnKnight from './session/LearnKnight';
 import LearnLines from './session/LearnLines';
 import KnightQueen from './session/KnightQueen';
@@ -45,6 +47,8 @@ type View =
   | { name: 'knight-queen' }
   | { name: 'learn' }
   | { name: LearnView }
+  /** The day's new squares, shown one by one before the round. */
+  | { name: 'show-squares'; status: LearnStatus }
   | { name: 'drill'; plan: SessionBlock[] }
   | { name: 'report'; results: TrialResult[]; fatigued: boolean; calibrated: boolean }
   | { name: 'progress' };
@@ -80,6 +84,12 @@ function groupByDrill(results: readonly TrialResult[]): ResultGroup[] {
 /** Trials per session, sized to land inside the 10-15 minute budget. */
 const SESSION_TRIALS = 40;
 const CALIBRATION_TRIALS = 20;
+
+/** A round of "Learn the squares". */
+function learnPlan(status: LearnStatus): SessionBlock[] {
+  const { set, trialCount } = status;
+  return [{ role: 'core', drillId: 'find-white', learn: set, trialCount }];
+}
 
 /** Heavier trial formats (multi-tap sets) declare a smaller session. */
 function trialsFor(drillId: DrillId): number {
@@ -140,6 +150,11 @@ export default function App() {
         }
       }
 
+      // Squares count as taught once answered, not merely shown, so quitting
+      // early leaves the rest of today's four still to come.
+      const learned = plan.find((b) => b.learn)?.learn;
+      if (learned) updated = recordTaught(updated, learned, results, Date.now());
+
       // The single storage write for the whole session.
       saveProfile(updated);
       setProfile(updated);
@@ -154,6 +169,17 @@ export default function App() {
         onDone={() =>
           setView({ name: 'drill', plan: soloPlan('motor-cal', CALIBRATION_TRIALS) })
         }
+      />
+    );
+  }
+
+  if (view.name === 'show-squares') {
+    const { status } = view;
+    return (
+      <ShowSquares
+        squares={status.toShow}
+        onDone={() => setView({ name: 'drill', plan: learnPlan(status) })}
+        onQuit={() => setView({ name: 'home' })}
       />
     );
   }
@@ -231,6 +257,14 @@ export default function App() {
       calibrated={calibrated}
       onLearn={() => setView({ name: 'learn' })}
       onLearnView={(name) => setView({ name })}
+      onLearnSquares={() => {
+        const status = learnStatus(profile, Date.now());
+        setView(
+          status.toShow.length
+            ? { name: 'show-squares', status }
+            : { name: 'drill', plan: learnPlan(status) },
+        );
+      }}
       onDaily={(plan) => setView({ name: 'drill', plan: [...plan.blocks] })}
       onDrill={(drillId) =>
         setView({ name: 'drill', plan: soloPlan(drillId, trialsFor(drillId)) })
@@ -416,6 +450,7 @@ function Home({
   calibrated,
   onLearn,
   onLearnView,
+  onLearnSquares,
   onDaily,
   onDrill,
   onSided,
@@ -426,6 +461,7 @@ function Home({
   calibrated: boolean;
   onLearn: () => void;
   onLearnView: (view: LearnView) => void;
+  onLearnSquares: () => void;
   onDaily: (plan: SessionPlan) => void;
   onDrill: (id: DrillId) => void;
   onSided: (family: SideFamily, side: Side) => void;
@@ -444,6 +480,7 @@ function Home({
     () => (calibrated ? composeSession(profile, Date.now()) : null),
     [profile, calibrated],
   );
+  const learn = learnStatus(profile, Date.now());
   const find = summarise(profile.stats['find-white'] ?? {}, DRILLS['find-white'].items, {
     ...DEFAULT_GATE,
     maxMedianMs: effectiveDeadline(DRILLS['find-white'], profile.motorBaselineMs),
@@ -475,6 +512,12 @@ function Home({
         side={sides[FEATURED.family]}
         onSide={(side) => chooseSide(FEATURED.family, side)}
         onStart={() => onSided(FEATURED.family, sides[FEATURED.family])}
+      />
+
+      <DrillButton
+        title="Learn the squares"
+        subtitle={learnSubtitle(learn)}
+        onStart={onLearnSquares}
       />
 
       {/* Every exercise is open from the first visit; the intro and tap-speed
@@ -556,6 +599,14 @@ function Stat({ label, value }: { label: string; value: string }) {
       <div className="stat__label">{label}</div>
     </div>
   );
+}
+
+function learnSubtitle({ toShow, learned, held, set }: LearnStatus): string {
+  const progress = `${learned} of 64 so far`;
+  if (toShow.length) return `${toShow.length} new today, then practice · ${progress}`;
+  if (set.fresh.length) return `Today’s new squares again · ${progress}`;
+  if (held) return `No new squares today: firm up the shaky ones · ${progress}`;
+  return 'All 64 taught · your slowest squares first';
 }
 
 /**

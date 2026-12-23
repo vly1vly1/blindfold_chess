@@ -103,20 +103,25 @@ given four seconds; blindfold play requires it automatic. Every gate is
 Conflating these is the standard mistake.
 
 **(A) Fluency queue (Stages 1–5).** No forgetting model. The objective is
-*speeding up* retrieval of facts already known, not avoiding forgetting. Elo +
-Signed Residual Time:
+*speeding up* retrieval of facts already known, not avoiding forgetting. Elo with
+a speed-aware outcome:
 
 ```
 P(correct) = σ(θ − δ)
-S = (2x − 1) · (D − min(t, D)) / D        x ∈ {0,1}, D = deadline
-w = (S + 1) / 2
+u = min(t / 4D, 1)                        D = deadline
+w = 1 − u/2  if correct,  u/4  if wrong
 θ += K_u(w − P);  δ −= K_i(w − P)
 K_i = 0.6 / (1 + 0.05·n_i)                # item difficulty is stable, decay it
 ```
 
 A fast correct answer scores w=1; a fast *wrong* answer scores w=0 (this kills
-the 50% guessing exploit on binary colour questions); any slow answer converges
-to 0.5 (uninformative). Select the item minimising `|P − 0.80|`, never repeating
+the 50% guessing exploit on binary colour questions), and right always beats
+wrong. The first version used Signed Residual Time, which scored every answer
+past the deadline 0.5 whether right or wrong: a beginner at 3–4 s against a 1.5 s
+deadline gave it no signal at all, so practice was spread at random. Ratings
+from that version are rebuilt from the item stats on first use. Items are sampled
+around P = 0.70 with a wider kernel on the hard side, so slow squares come up
+more than fluent ones without the session becoming mostly failure. Never repeat
 the immediately previous item.
 
 **Mixed orientation.** Find, name and knight sight can run White, Black or
@@ -129,9 +134,15 @@ colour carries it too: on a board drill the square name and the label are
 written in white letters when you play White and black letters when you play
 Black, so the side registers before the label is read.
 
-Acquisition uses **Incremental Rehearsal**: one new item reinserted among knowns
-at ladder depth 5, ~20 presentations per item, 4 new squares per session, batched
-so no two new squares share a file or rank.
+Acquisition uses **Incremental Rehearsal**: 4 new squares a day, reinserted among
+known ones, batched so no two new squares share a file or rank.
+*As built ("Learn the squares", `src/lib/learnSquares.ts`): each new square is
+shown once, then returns after 2, 3, 5 and 8 questions (at most 7 showings, not
+the ~20 of the literature, which would fill a session with four answers). Missed
+or slow review squares return once more. Squares taught today never reach the
+statistics and older ones count once per round, so the numbers measure delayed
+recall and not an echo. New squares pause while more than 12 are shaky. White's
+side only.*
 
 **(B) Declarative review (Stages 6+).** FSRS via `ts-fsrs` for things that are
 genuinely forget-able facts (solved puzzles re-presented ~20 days later).
@@ -164,7 +175,7 @@ streak.
 | Stack | Vite 8 + React 19 + TypeScript, pure static SPA, zero server code |
 | Hosting | **GitHub Pages**, deployed by a GitHub Actions workflow on every push to `main`. Cloudflare Workers Static Assets remains a drop-in alternative |
 | Persistence | Local-first. localStorage profile + IndexedDB append-only trial log (`idb`) |
-| Fluency scheduler | Elo + Signed Residual Time, ~40 lines, client-side |
+| Fluency scheduler | Elo + speed-aware outcome, ~40 lines, client-side |
 | Declarative scheduler | `ts-fsrs` (MIT), Stage 6+ only |
 | Offline | `vite-plugin-pwa`, `registerType: 'autoUpdate'`, `navigateFallback: '/index.html'` |
 | Rules engine | `chess.js` 1.4.0 (BSD-2, zero deps, 11.7 KB gz) — **Stage 5+ only** |
@@ -243,7 +254,7 @@ rewrite rather than an addition:
    screen reads yet. Every threshold here is re-derivable from the raw log and
    none is re-derivable from aggregates, so a field omitted on day one is data
    permanently lost.
-3. **The Elo + SRT scheduler and the mastery state machine.**
+3. **The Elo scheduler and the mastery state machine.**
 
 Explicitly out: all of Stages 2–9, `chess.js`, any engine, audio, accounts, sync,
 leaderboards.

@@ -24,6 +24,8 @@ export type DrillRatings = {
   ability: Ability;
   /** Per-item difficulty, keyed by itemId. */
   items: Record<string, Difficulty>;
+  /** Outcome rule the ratings were built with; absent on the oldest ones. */
+  scoring?: number;
 };
 
 export type Profile = {
@@ -42,6 +44,11 @@ export type Profile = {
   /** Rolling history, newest last, capped. */
   history: SessionRecord[];
   createdAt: number;
+  /**
+   * "Learn the squares": when each square was first taught, in epoch ms.
+   * Optional so a profile from before the mode existed is still valid.
+   */
+  taught?: Record<string, number>;
 };
 
 const HISTORY_CAP = 500;
@@ -123,6 +130,13 @@ function migrate(data: unknown, now: number): Profile {
       ? (data.history as SessionRecord[]).slice(-HISTORY_CAP)
       : [],
     createdAt: typeof data.createdAt === 'number' ? data.createdAt : now,
+    ...(isRecord(data.taught) && {
+      taught: Object.fromEntries(
+        Object.entries(data.taught).filter(
+          (e): e is [string, number] => /^[a-h][1-8]$/.test(e[0]) && typeof e[1] === 'number',
+        ),
+      ),
+    }),
   };
 }
 

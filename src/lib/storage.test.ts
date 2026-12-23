@@ -168,3 +168,15 @@ describe('streaks', () => {
     expect(activeDays(p)).toBe(4);
   });
 });
+
+describe('taught squares', () => {
+  it('survive a round trip, and junk entries are dropped', () => {
+    saveProfile({ ...emptyProfile(1), taught: { a1: 5, z9: 5, b2: 'x' } as never });
+    expect(loadProfile(2).taught).toEqual({ a1: 5 });
+  });
+
+  it('are absent from a profile saved before the mode existed', () => {
+    saveProfile(emptyProfile(1));
+    expect(loadProfile(2)).toEqual(emptyProfile(1));
+  });
+});

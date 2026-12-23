@@ -9,7 +9,9 @@ device.
 The simplest exercise is the big card at the top of the first screen: you are
 shown a square name like **h1** and tap it on an empty board (bottom-right, from
 White's side). Pick **White**, **Black** or **Mixed** — mixed flips the board at
-random and tells you which side you are on. From there the drills climb step by step:
+random and tells you which side you are on. To memorise them,
+**Learn the squares** teaches four new ones a day and brings back whichever are
+slow or missed; the whole board takes 16 days. From there the drills climb step by step:
 square colours without a board, diagonals, bishop and knight sight, knight and
 bishop routes, the classic knight-vs-queen tour, and reading moves: a real
 opening position and a move like **9… Nbd7**, where you tap the piece that
@@ -25,7 +27,7 @@ behind the curriculum and the honest timeline.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # 250 tests
+npm test           # 267 tests
 npm run build      # production bundle + service worker
 ```
 
@@ -80,9 +82,11 @@ so the app grades you against yourself.
   over all 4096 pairs), sliding-piece distances, diagonals.
 - `src/lib/stats.ts` — per-item latency distributions and weakness scoring.
   Latency is only sampled from *correct* answers.
-- `src/lib/elo.ts` — the adaptive scheduler. Elo with Signed Residual Time, so a
-  fast wrong answer scores worse than a slow right one, which kills the guessing
-  exploit on binary questions.
+- `src/lib/elo.ts` — the adaptive scheduler. Elo with speed in the score: a wrong
+  answer always scores below a right one, which kills the guessing exploit on
+  binary questions, and slow answers still count.
+- `src/lib/learnSquares.ts` — "Learn the squares": what to teach today, and
+  when each square comes back.
 - `src/lib/drills.ts` — drills emit a stimulus and an expected answer; they never
   touch the DOM. This is what lets later stages present the same item as a text
   slot, a board mark, or audio without a rewrite.

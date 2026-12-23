@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from './rng';
 import {
+  expectedOutcome,
+  difficultyFor,
   itemLearningRate,
   newAbility,
   newDifficulty,
+  outcomeScore,
   pCorrect,
   selectByTargetP,
-  srt,
-  srtWeight,
   updateRatings,
   type Candidate,
 } from './elo';
@@ -24,40 +25,40 @@ describe('pCorrect', () => {
   });
 });
 
-describe('srt — the anti-guessing property', () => {
-  const D = 2000;
+describe('outcomeScore', () => {
+  const D = 1500;
 
-  it('gives a fast correct answer the maximum', () => {
-    expect(srt(true, 0, D)).toBeCloseTo(1);
-    expect(srtWeight(true, 0, D)).toBeCloseTo(1);
+  it('gives a fast correct answer the maximum and a fast wrong one the minimum', () => {
+    // Guessing "light" instantly on a binary question must be the worst outcome.
+    expect(outcomeScore(true, 0, D)).toBe(1);
+    expect(outcomeScore(false, 0, D)).toBe(0);
   });
 
-  it('gives a fast WRONG answer the minimum', () => {
-    // This is the whole point: guessing "light" instantly on a binary question
-    // must be punished harder than answering slowly and correctly.
-    expect(srt(false, 0, D)).toBeCloseTo(-1);
-    expect(srtWeight(false, 0, D)).toBeCloseTo(0);
-  });
-
-  it('makes any at-deadline answer uninformative regardless of correctness', () => {
-    expect(srtWeight(true, D, D)).toBeCloseTo(0.5);
-    expect(srtWeight(false, D, D)).toBeCloseTo(0.5);
-  });
-
-  it('clamps answers arriving after the deadline', () => {
-    expect(srtWeight(true, D * 10, D)).toBeCloseTo(0.5);
-    expect(srtWeight(false, D * 10, D)).toBeCloseTo(0.5);
-  });
-
-  it('scores a slow correct answer above a fast wrong one', () => {
-    expect(srtWeight(true, 1800, D)).toBeGreaterThan(srtWeight(false, 100, D));
-  });
-
-  it('decreases monotonically with latency when correct', () => {
-    const scores = [0, 500, 1000, 1500, 2000].map((t) => srtWeight(true, t, D));
-    for (let i = 1; i < scores.length; i++) {
-      expect(scores[i]).toBeLessThan(scores[i - 1]);
+  it('always scores right above wrong, however slow', () => {
+    for (const slow of [0, D, 3 * D, 100 * D]) {
+      for (const other of [0, D, 3 * D, 100 * D]) {
+        expect(outcomeScore(true, slow, D)).toBeGreaterThan(outcomeScore(false, other, D));
+      }
     }
+  });
+
+  it('still tells speeds apart well past the deadline', () => {
+    // The old rule scored all of these 0.5, so a beginner at 3-4 s taught it nothing.
+    const scores = [500, 1500, 2500, 3500, 4500].map((t) => outcomeScore(true, t, D));
+    for (let i = 1; i < scores.length; i++) {
+      expect(scores[i]).toBeLessThan(scores[i - 1] - 0.05);
+    }
+  });
+
+  it('stays in range for absurd latencies and a zero deadline', () => {
+    expect(outcomeScore(true, 1e9, D)).toBe(0.5);
+    expect(outcomeScore(false, 1e9, D)).toBe(0.25);
+    expect(outcomeScore(true, 500, 0)).toBe(1);
+  });
+
+  it('difficultyFor inverts the expected outcome at ability 0', () => {
+    const p = expectedOutcome(0.9, 3000, D);
+    expect(pCorrect(0, difficultyFor(p, 5).delta)).toBeCloseTo(p);
   });
 });
 
@@ -103,31 +104,24 @@ describe('updateRatings', () => {
     expect(r.difficulty.delta).toBeGreaterThan(0);
   });
 
-  it('barely moves anything on an at-deadline answer', () => {
-    const r = updateRatings(newAbility(0), newDifficulty(0), {
-      correct: true,
-      latencyMs: D,
-      deadlineMs: D,
-    });
-    expect(Math.abs(r.ability.theta)).toBeLessThan(1e-9);
+  it('rates a slow miss as harder and a slow hit as easier', () => {
+    const slow = (correct: boolean) =>
+      updateRatings(newAbility(0), newDifficulty(0), { correct, latencyMs: 3500, deadlineMs: 1500 })
+        .difficulty.delta;
+    expect(slow(false)).toBeGreaterThan(0);
+    expect(slow(true)).toBeLessThan(0);
   });
 
   it('converges to the speed-compressed fixed point, not to 1', () => {
-    // With SRT scoring the fixed point is P = E[w]. For a=1, t=300, D=2000:
-    //   u = (2D - t) / 2D = 3700/4000 = 0.925, and E[w] = 1*u = 0.925.
-    // Converging to 1.0 would mean the speed signal had been discarded.
     let ability = newAbility(0);
     let difficulty = newDifficulty(0);
-    for (let i = 0; i < 400; i++) {
-      const r = updateRatings(ability, difficulty, {
-        correct: true,
-        latencyMs: 300,
-        deadlineMs: D,
-      });
+    for (let i = 0; i < 800; i++) {
+      const r = updateRatings(ability, difficulty, { correct: true, latencyMs: D, deadlineMs: D });
       ability = r.ability;
       difficulty = r.difficulty;
     }
-    expect(pCorrect(ability.theta, difficulty.delta)).toBeCloseTo(0.925, 2);
+    // Always right, exactly at the deadline: 1 - (1/4)/2.
+    expect(pCorrect(ability.theta, difficulty.delta)).toBeCloseTo(0.875, 2);
   });
 
   it('converges higher for a faster learner than a slower one', () => {

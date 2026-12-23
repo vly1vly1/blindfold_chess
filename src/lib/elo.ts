@@ -1,22 +1,26 @@
 /**
- * Fluency scheduler: Elo + Signed Residual Time.
+ * Fluency scheduler: Elo with a speed-aware outcome.
  *
  * This is deliberately NOT a spaced-repetition/forgetting model. For Stages 1-5
  * the objective is *speeding up* retrieval of facts already known, not avoiding
  * forgetting — so items are re-presented well before any forgetting threshold,
- * chosen to sit at a target success probability rather than at a due date.
+ * chosen by success probability rather than by a due date.
  *
  * The scoring rule is the important part. Raw accuracy is useless on binary
- * questions ("light or dark?") because guessing scores 50%. Signed Residual Time
- * folds speed into the outcome:
+ * questions ("light or dark?") because guessing scores 50%, so speed is folded
+ * into the outcome, with t = latency, D = deadline and u = min(t / 4D, 1):
  *
- *   S = (2x - 1) * (D - min(t, D)) / D      x in {0,1}, t = latency, D = deadline
- *   w = (S + 1) / 2                          in [0, 1]
+ *   correct: w = 1 - u / 2     from 1 (instant) down to 0.5 (four deadlines)
+ *   wrong:   w = u / 4         from 0 (instant) up to 0.25 (four deadlines)
  *
- * A fast correct answer scores w=1. A fast WRONG answer scores w=0 — maximally
- * punished, which is what kills the guessing exploit. Any slow answer of either
- * kind converges to w=0.5, i.e. uninformative, which is the honest reading of
- * "they got there eventually".
+ * A fast wrong answer is the worst outcome, which kills the guessing exploit,
+ * and a correct answer always beats a wrong one.
+ *
+ * The rule this replaced (Signed Residual Time) scored EVERY answer past the
+ * deadline 0.5, right or wrong. A beginner taking 3-4 s against a 1.5 s
+ * deadline therefore taught the scheduler nothing at all, and practice was
+ * spread at random. Hence the horizon of four deadlines, and the gap between
+ * right and wrong that never closes.
  */
 
 export type Ability = {
@@ -34,20 +38,16 @@ export type Difficulty = {
 /**
  * Target success probability for item selection.
  *
- * NOTE ON CALIBRATION: because the outcome `w` is speed-compressed rather than a
- * raw 0/1, the Elo fixed point for an item is `P = E[w]`, not `P = accuracy`.
- * For an item answered with true accuracy `a` at latency `t` with deadline `D`:
- *
- *   u    = (2D - t) / 2D
- *   E[w] = a*u + (1 - a)*(1 - u)
- *
- * So a perfect, fast learner converges to P ~= 0.925 rather than 1.0, and
- * targeting P = 0.80 selects items whose true accuracy is ~0.85 at typical
- * speed. P remains strictly monotone in true accuracy, so selection still orders
- * items correctly — but P is a tuning knob in SRT units, NOT a literal
- * probability of a correct answer. Do not read it as one in the UI.
+ * NOTE ON CALIBRATION: the outcome `w` is speed-compressed rather than a raw
+ * 0/1, so the Elo fixed point for an item is `P = E[w]` (see
+ * `expectedOutcome`), not `P = accuracy`. A perfect learner answering right at
+ * the deadline settles at 0.875, and 0.70 is a perfect one at 2.4 deadlines or
+ * a prompt one who misses about a quarter: the squares worth practising.
+ * (At 0.80 the selector preferred squares that were already nearly fluent.)
+ * P is a tuning knob, NOT a literal probability of a correct answer. Do not
+ * read it as one in the UI.
  */
-export const TARGET_P = 0.8;
+export const TARGET_P = 0.7;
 
 /** User learning rate. Constant: ability genuinely moves. */
 const K_USER = 0.08;
@@ -64,19 +64,33 @@ export function pCorrect(theta: number, delta: number): number {
   return 1 / (1 + Math.exp(-(theta - delta)));
 }
 
-/**
- * Signed Residual Time in [-1, 1]. Latency is clamped to the deadline, so an
- * answer that arrives after the deadline scores 0 regardless of correctness.
- */
-export function srt(correct: boolean, latencyMs: number, deadlineMs: number): number {
-  if (deadlineMs <= 0) return correct ? 1 : -1;
-  const t = Math.max(0, Math.min(latencyMs, deadlineMs));
-  return (correct ? 1 : -1) * ((deadlineMs - t) / deadlineMs);
+/** Latency, in deadlines, past which slower stops counting as worse. */
+export const SLOW_HORIZON = 4;
+
+/** Marks ratings built with this outcome rule; see `getRatings`. */
+export const SCORING_VERSION = 2;
+
+/** The [0, 1] outcome the Elo update expects. See the file header. */
+export function outcomeScore(correct: boolean, latencyMs: number, deadlineMs: number): number {
+  const u =
+    deadlineMs > 0
+      ? Math.max(0, Math.min(latencyMs / (SLOW_HORIZON * deadlineMs), 1))
+      : 0;
+  return correct ? 1 - u / 2 : u / 4;
 }
 
-/** SRT mapped to the [0, 1] outcome the Elo update expects. */
-export function srtWeight(correct: boolean, latencyMs: number, deadlineMs: number): number {
-  return (srt(correct, latencyMs, deadlineMs) + 1) / 2;
+/** Mean outcome for an item answered with this accuracy at this latency. */
+export function expectedOutcome(accuracy: number, latencyMs: number, deadlineMs: number): number {
+  return (
+    accuracy * outcomeScore(true, latencyMs, deadlineMs) +
+    (1 - accuracy) * outcomeScore(false, latencyMs, deadlineMs)
+  );
+}
+
+/** The difficulty at which a learner of ability 0 scores `p` on average. */
+export function difficultyFor(p: number, n: number): Difficulty {
+  const q = Math.max(0.02, Math.min(0.98, p));
+  return { delta: Math.log((1 - q) / q), n };
 }
 
 /**
@@ -95,7 +109,7 @@ export function updateRatings(
   difficulty: Difficulty,
   outcome: { correct: boolean; latencyMs: number; deadlineMs: number },
 ): RatingUpdate {
-  const w = srtWeight(outcome.correct, outcome.latencyMs, outcome.deadlineMs);
+  const w = outcomeScore(outcome.correct, outcome.latencyMs, outcome.deadlineMs);
   const p = pCorrect(ability.theta, difficulty.delta);
   const err = w - p;
   const ki = itemLearningRate(difficulty.n);
@@ -119,6 +133,13 @@ export type Candidate = { id: string; difficulty: Difficulty };
 export const DEFAULT_SPREAD = 0.12;
 
 /**
+ * The kernel is wider on the hard side: items below the target are the slow
+ * and shaky ones, and they are what practice is for. Items the learner has no
+ * grip on still fade, so a session is never mostly failure.
+ */
+const HARD_SIDE_SPREAD = 3;
+
+/**
  * Choose an item whose success probability sits near `targetP`, never repeating
  * the immediately preceding item.
  *
@@ -138,8 +159,8 @@ export function selectByTargetP(
   const usable = pool.length ? pool : candidates;
   if (!usable.length) return null;
 
-  const distance = (c: Candidate) =>
-    Math.abs(pCorrect(ability.theta, c.difficulty.delta) - target);
+  const offset = (c: Candidate) => pCorrect(ability.theta, c.difficulty.delta) - target;
+  const distance = (c: Candidate) => Math.abs(offset(c));
 
   if (spread <= 0) {
     let best = Infinity;
@@ -157,7 +178,10 @@ export function selectByTargetP(
     return ties[Math.floor(rng() * ties.length)];
   }
 
-  const weights = usable.map((c) => Math.exp(-((distance(c) / spread) ** 2) / 2));
+  const weights = usable.map((c) => {
+    const d = offset(c);
+    return Math.exp(-((d / (d < 0 ? spread * HARD_SIDE_SPREAD : spread)) ** 2) / 2);
+  });
   const total = weights.reduce((a, b) => a + b, 0);
   // Every weight underflowed (all items absurdly far from target) — fall back to
   // uniform rather than returning nothing.

@@ -14,6 +14,9 @@
 
 import { DRILLS, type DrillId, type Trial } from './drills';
 import {
+  SCORING_VERSION,
+  difficultyFor,
+  expectedOutcome,
   newAbility,
   newDifficulty,
   selectByTargetP,
@@ -22,7 +25,8 @@ import {
 } from './elo';
 import { pick, type Rng } from './rng';
 import type { SessionBlock } from './composer';
-import { getStat, recordAttempt, type StatMap } from './stats';
+import { nextLearnSquare } from './learnSquares';
+import { accuracy, getStat, medianLatency, recordAttempt, type StatMap } from './stats';
 import type { DrillRatings, Profile } from './storage';
 
 export type TrialResult = {
@@ -58,8 +62,26 @@ export function interruptedThreshold(drillId: DrillId): number {
   return DRILLS[drillId].interruptedMs ?? INTERRUPTED_MS;
 }
 
+/**
+ * A drill's ratings. Ones built with an older outcome rule are rebuilt from the
+ * item stats, which kept the raw accuracy and latencies: under the old rule a
+ * slow learner's ratings carry no information, and by now they are too settled
+ * to recover on their own.
+ */
 export function getRatings(profile: Profile, drillId: DrillId): DrillRatings {
-  return profile.ratings[drillId] ?? { ability: newAbility(), items: {} };
+  const stored = profile.ratings[drillId];
+  if (stored?.scoring === SCORING_VERSION) return stored;
+  const items: DrillRatings['items'] = {};
+  for (const stat of Object.values(profile.stats[drillId] ?? {})) {
+    if (!stat.attempts) continue;
+    const { deadlineMs } = DRILLS[drillId];
+    // Never answered correctly: no latency on file, so assume at the deadline.
+    const latency = medianLatency(stat) ?? deadlineMs;
+    // Capped so that a long history can still move at a useful rate.
+    const n = Math.min(stat.attempts, 10);
+    items[stat.id] = difficultyFor(expectedOutcome(accuracy(stat), latency, deadlineMs), n);
+  }
+  return { ability: newAbility(), items, scoring: SCORING_VERSION };
 }
 
 export function nextItem(
@@ -99,10 +121,16 @@ export function blockDrills(block: Pick<SessionBlock, 'drillId' | 'mix'>): reado
  */
 export function nextBlockTrial(
   profile: Profile,
-  block: Pick<SessionBlock, 'drillId' | 'mix'>,
+  block: Pick<SessionBlock, 'drillId' | 'mix' | 'learn'>,
   rng: Rng,
   previousId?: string,
+  /** This block's answers so far, which "Learn the squares" schedules from. */
+  answered: readonly TrialResult[] = [],
 ): Trial | null {
+  if (block.learn) {
+    const square = nextLearnSquare(profile, block.learn, answered, rng);
+    return square === null ? null : DRILLS[block.drillId].build(square);
+  }
   return nextTrial(profile, pick(blockDrills(block), rng), rng, previousId);
 }
 
@@ -115,20 +143,24 @@ export function applyResult(profile: Profile, result: TrialResult): Profile {
   const ratings = getRatings(profile, result.drillId);
   const difficulty = ratings.items[result.itemId] ?? newDifficulty();
 
-  const updated = updateRatings(ratings.ability, difficulty, {
-    correct: result.correct,
-    latencyMs: result.latencyMs,
-    deadlineMs: drill.deadlineMs,
-  });
+  const interrupted = isInterrupted(result.latencyMs, interruptedThreshold(result.drillId));
+
+  // Right, but after an interruption: that says nothing about difficulty.
+  const updated =
+    interrupted && result.correct
+      ? { ability: ratings.ability, difficulty }
+      : updateRatings(ratings.ability, difficulty, {
+          correct: result.correct,
+          latencyMs: result.latencyMs,
+          deadlineMs: drill.deadlineMs,
+        });
 
   const drillStats: StatMap = profile.stats[result.drillId] ?? {};
   const stat = recordAttempt(getStat(drillStats, result.itemId), {
     correct: result.correct,
     // An interrupted trial still counts for accuracy, but its elapsed time
     // measures the interruption, not retrieval speed.
-    latencyMs: isInterrupted(result.latencyMs, interruptedThreshold(result.drillId))
-      ? null
-      : result.latencyMs,
+    latencyMs: interrupted ? null : result.latencyMs,
     now: result.at,
   });
 
@@ -139,6 +171,7 @@ export function applyResult(profile: Profile, result: TrialResult): Profile {
       [result.drillId]: {
         ability: updated.ability,
         items: { ...ratings.items, [result.itemId]: updated.difficulty },
+        scoring: SCORING_VERSION,
       },
     },
     stats: {

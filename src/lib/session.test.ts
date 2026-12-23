@@ -343,3 +343,50 @@ describe('mixed blocks', () => {
     expect(profile.stats['find-white']).toBeUndefined();
   });
 });
+
+describe('ratings for a slow learner', () => {
+  /** 16 squares take 4.5 s, the rest 2 s; all are past the 1.5 s deadline. */
+  const slow = new Set(DRILLS['find-white'].items.filter((_, i) => i % 4 === 0));
+  const latency = (id: string) => (slow.has(id) ? 4500 : 2000);
+
+  function shareOfSlow(p: Profile, trials: number, seed: number) {
+    const rng = makeRng(seed);
+    let previous: string | undefined;
+    let hits = 0;
+    for (let i = 0; i < trials; i++) {
+      const id = nextItem(p, 'find-white', rng, previous)!;
+      if (slow.has(id)) hits++;
+      previous = id;
+    }
+    return hits / trials;
+  }
+
+  it('rebuilds ratings made under the old rule from the saved stats', () => {
+    let p = emptyProfile(0);
+    for (let round = 0; round < 6; round++) {
+      for (const id of DRILLS['find-white'].items) {
+        p = applyResult(p, result({ itemId: id, latencyMs: latency(id) }));
+      }
+    }
+    // What the old version left behind: every square rated the same.
+    const flat = Object.fromEntries(
+      DRILLS['find-white'].items.map((id) => [id, { delta: 0, n: 6 }]),
+    );
+    const old: Profile = {
+      ...p,
+      ratings: { 'find-white': { ability: { theta: 0 }, items: flat } },
+    };
+    const { items } = getRatings(old, 'find-white');
+    expect(items.a1.delta).toBeGreaterThan(items.b1.delta);
+    expect(shareOfSlow(old, 4000, 3)).toBeGreaterThan(0.33); // an even share is 0.25
+    // Once answered, the rebuilt ratings are stored and not rebuilt again.
+    const next = applyResult(old, result({ itemId: 'a1' }));
+    expect(getRatings(next, 'find-white')).toBe(next.ratings['find-white']);
+    expect(next.stats).not.toBe(old.stats);
+  });
+
+  it('does not rate a right answer that was interrupted', () => {
+    const p = applyResult(emptyProfile(0), result({ latencyMs: 60_000 }));
+    expect(getRatings(p, 'find-white').items.e4).toEqual({ delta: 0, n: 0 });
+  });
+});

@@ -6,6 +6,7 @@ import type { Square } from '../lib/board';
 import type { SessionBlock } from '../lib/composer';
 import { DRILLS, isCorrect, type Trial } from '../lib/drills';
 import { moveAnswer } from '../lib/notation';
+import { countsTowardStats } from '../lib/learnSquares';
 import { makeRng, randomSeed } from '../lib/rng';
 import { applyResult, isFatigued, nextBlockTrial, type TrialResult } from '../lib/session';
 import type { Profile } from '../lib/storage';
@@ -27,6 +28,9 @@ const WRONG: SquareMark = { tone: 'wrong', label: '✕' };
 
 /** How long the correct/incorrect flash stays up before the next trial. */
 const FEEDBACK_MS = { correct: 350, wrong: 1100 };
+
+/** While learning, a mistake is the lesson: leave time to look at the answer. */
+const LEARN_FEEDBACK_MS = { correct: 350, wrong: 2000 };
 
 const ROLE_LABELS: Record<SessionBlock['role'], string> = {
   'warm-up': 'Warm-up',
@@ -155,14 +159,18 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
         latencyMs,
         at: Date.now(),
       };
+      if (!block.learn || countsTowardStats(block.learn, blockResults(), result.itemId)) {
+        working.current = applyResult(working.current, result);
+      }
       results.current = [...results.current, result];
-      working.current = applyResult(working.current, result);
 
       setFeedback({ correct, expected: trial.expected, answer: value, detail });
       setDone(results.current.length);
 
       const blockDone = results.current.length - blockStart.current;
-      const fatigued = isFatigued(blockResults());
+      // A learning round opens on squares just shown, so it always slows down
+      // as older ones come in. That is not fatigue.
+      const fatigued = !block.learn && isFatigued(blockResults());
       // A block ends on its trial count or, for time-budgeted blocks, when it
       // has overrun its budget by 25% — a slow learner's block must not grow
       // without bound just because the trial count was sized for a fast one.
@@ -171,7 +179,9 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
         Date.now() - blockStartedAt.current >= block.maxSeconds * 1250;
       const blockOver = blockDone >= block.trialCount || overTime;
       const lastBlock = blockIdx === plan.length - 1;
-      const flash = DRILLS[trial.drillId].feedback ?? FEEDBACK_MS;
+      const flash = block.learn
+        ? LEARN_FEEDBACK_MS
+        : (DRILLS[trial.drillId].feedback ?? FEEDBACK_MS);
 
       flashTimer.current = window.setTimeout(
         () => {
@@ -189,7 +199,9 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
             setResting(true);
             setTrial(null);
           } else {
-            setTrial(nextBlockTrial(working.current, block, rng, trial.itemId));
+            setTrial(
+              nextBlockTrial(working.current, block, rng, trial.itemId, blockResults()),
+            );
           }
         },
         correct ? flash.correct : flash.wrong,
@@ -253,11 +265,11 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
    */
   const stop = useCallback(() => {
     if (results.current.length) {
-      complete(isFatigued(blockResults()));
+      complete(!block.learn && isFatigued(blockResults()));
     } else {
       onQuit();
     }
-  }, [complete, onQuit]);
+  }, [complete, onQuit, block.learn]);
 
   const header = (
     <header className="session__bar">

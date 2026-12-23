@@ -13,6 +13,7 @@
  */
 
 import { DRILLS, type Drill, type DrillId } from './drills';
+import type { LearnSet } from './learnSquares';
 import { DEFAULT_GATE, summarise, type MasteryGate, type ProgressSummary } from './stats';
 import type { Profile } from './storage';
 
@@ -142,6 +143,8 @@ export type SessionBlock = {
    * still gets a session near the intended length, not a multiple of it.
    */
   maxSeconds?: number;
+  /** Set by "Learn the squares": trials come from its own scheduler. */
+  learn?: LearnSet;
 };
 
 export type SessionPlan = {

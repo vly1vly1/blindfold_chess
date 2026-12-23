@@ -114,7 +114,7 @@ export type Drill = {
   /** Short imperative shown above the stimulus. Static — never changes mid-drill. */
   instruction: string;
   stage: number;
-  /** Latency budget in ms; also the SRT deadline. */
+  /** Latency budget in ms; also the scale speed is scored on. */
   deadlineMs: number;
   /**
    * Latencies at or above this measure an interruption, not retrieval, and are
