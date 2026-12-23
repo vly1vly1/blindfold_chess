@@ -22,6 +22,9 @@ export type SessionProps = {
   onQuit: () => void;
 };
 
+const RIGHT: SquareMark = { tone: 'correct', label: '✓' };
+const WRONG: SquareMark = { tone: 'wrong', label: '✕' };
+
 /** How long the correct/incorrect flash stays up before the next trial. */
 const FEEDBACK_MS = { correct: 350, wrong: 1100 };
 
@@ -293,25 +296,20 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
     marks[trial.stimulus.square] = { tone: 'target' };
   }
   if (feedback && trial.input.kind === 'board-tap') {
-    if (feedback.correct) {
-      marks[trial.expected] = { tone: 'correct' };
-    } else {
-      // Red where the tap landed, gold ring where the square really is — the
-      // same "missed" ring the knight drill uses. Painting the right answer red
-      // read as "this square is wrong".
-      marks[feedback.answer] = { tone: 'wrong' };
-      marks[trial.expected] = { tone: 'target' };
-    }
+    // Red cross where the tap landed, green tick where the square really is.
+    // The right answer is never red: that read as "this square is wrong".
+    if (!feedback.correct) marks[feedback.answer] = WRONG;
+    marks[trial.expected] = RIGHT;
   }
   if (trial.input.kind === 'multi-board') {
     if (feedback) {
-      // Green: chosen and right. Red: chosen and wrong. Gold ring: missed.
+      // Green tick: chosen and right. Red cross: chosen and wrong. Red ring: missed.
       const expected = new Set(trial.expected.split(','));
       for (const sq of expected) {
-        marks[sq] = selection.has(sq) ? { tone: 'correct' } : { tone: 'target' };
+        marks[sq] = selection.has(sq) ? RIGHT : { tone: 'missed' };
       }
       for (const sq of selection) {
-        if (!expected.has(sq)) marks[sq] = { tone: 'wrong' };
+        if (!expected.has(sq)) marks[sq] = WRONG;
       }
     } else {
       for (const sq of selection) marks[sq] = { tone: 'selected' };
@@ -319,18 +317,9 @@ export default function Session({ plan, profile, onFinish, onQuit }: SessionProp
   }
   if (trial.input.kind === 'move-taps') {
     if (feedback) {
-      const [from, to] = trial.expected.split('-');
-      const [gaveFrom, gaveTo] = feedback.answer.split('-');
-      if (feedback.correct) {
-        marks[from] = { tone: 'correct' };
-        marks[to] = { tone: 'correct' };
-      } else {
-        // Red where the taps went, gold ring on the real move.
-        marks[gaveFrom] = { tone: 'wrong' };
-        marks[gaveTo] = { tone: 'wrong' };
-        marks[from] = { tone: 'target' };
-        marks[to] = { tone: 'target' };
-      }
+      // Red where a tap went wrong, green on both squares of the real move.
+      for (const sq of feedback.answer.split('-')) marks[sq] = WRONG;
+      for (const sq of trial.expected.split('-')) marks[sq] = RIGHT;
     } else {
       for (const sq of selection) marks[sq] = { tone: 'selected' };
     }

@@ -14,8 +14,10 @@
   user-select: none;
 }
 
-.board--disabled {
-  opacity: 0.72;
+/* Only the unmarked squares fade while feedback shows: fading the whole board
+   washed out the very squares the learner has to look at. */
+.board--disabled .board__square:not(.board__square--marked) {
+  opacity: 0.6;
 }
 
 .board__square {
@@ -48,12 +50,24 @@
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
 
+/* Verdicts: green is right, red is a mistake. The white frame separates the
+   green from the board's own green, and the tick or cross means colour is
+   never the only cue. */
 .board__square--correct {
-  background: var(--sq-correct, #7cb342);
+  background: var(--sq-correct, #0b8a3e);
+  box-shadow: inset 0 0 0 max(3px, 0.4vw) #fff;
 }
 
 .board__square--wrong {
-  background: var(--sq-wrong, #d95350);
+  background: var(--sq-wrong, #d3261f);
+  box-shadow: inset 0 0 0 max(3px, 0.4vw) #fff;
+}
+
+/* Part of the answer that was never tapped: a mistake, so red, but hollow. */
+.board__square--missed {
+  box-shadow:
+    inset 0 0 0 max(5px, 0.7vw) var(--sq-wrong, #d3261f),
+    inset 0 0 0 max(7px, 1vw) #fff;
 }
 
 .board__square--target {
@@ -126,4 +140,21 @@
   place-items: center;
   font-size: clamp(0.9rem, 4.5vw, 1.4rem);
   color: #16181d;
+}
+
+/* The verdict's tick or cross: large on an empty square, tucked into the
+   corner when a piece is standing there. */
+.board__square--correct .board__mark-label,
+.board__square--wrong .board__mark-label {
+  color: #fff;
+  font-weight: 700;
+  font-size: clamp(0.7rem, 3vw, 1rem);
+}
+
+.board__square--correct:not(.board__square--occupied) .board__mark-label,
+.board__square--wrong:not(.board__square--occupied) .board__mark-label {
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(1.2rem, 6vw, 1.9rem);
 }

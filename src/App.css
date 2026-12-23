@@ -97,9 +97,8 @@
 
 .drill {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.2rem;
+  align-items: center;
+  gap: 0.75rem;
   min-height: 3.75rem;
   padding: 0.75rem 1rem;
   border: none;
@@ -109,6 +108,14 @@
   text-align: start;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.drill__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
 
 .drill__title {
@@ -124,6 +131,7 @@
 /* A card holding a start button and a side picker: two controls, so the card
    itself is not a button (a button inside a button is invalid). */
 .drill--sided {
+  flex-direction: column;
   align-items: stretch;
   gap: 0;
   padding: 0;
@@ -132,9 +140,8 @@
 
 .drill__start {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.2rem;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.75rem 1rem 0.6rem;
   border: none;
   border-radius: 0.75rem 0.75rem 0 0;
@@ -178,20 +185,24 @@
 }
 
 .drill--featured .drill__start {
-  position: relative;
-  padding: 1rem 6rem 0.75rem 1rem;
+  padding: 1rem 1rem 0.75rem;
 }
 
 .drill__go {
-  position: absolute;
-  inset-inline-end: 1rem;
-  top: 50%;
-  transform: translateY(-40%);
-  padding: 0.5rem 1rem;
+  flex: none;
+  padding: 0.4rem 0.9rem;
   border-radius: 999px;
+  background: var(--accent, #4a90d9);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.drill--featured .drill__go {
+  padding: 0.5rem 1rem;
   background: #fff;
   color: var(--accent, #4a90d9);
-  font-weight: 700;
+  font-size: 1rem;
 }
 
 .drill--featured .drill__title {

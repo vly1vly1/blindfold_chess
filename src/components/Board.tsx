@@ -4,7 +4,7 @@ import './Board.css';
 
 export type SquareMark = {
   /** Tailwind-free: a raw colour for the overlay dot/ring on this square. */
-  tone: 'correct' | 'wrong' | 'target' | 'origin' | 'hint' | 'selected';
+  tone: 'correct' | 'wrong' | 'missed' | 'target' | 'origin' | 'hint' | 'selected';
   label?: string;
 };
 
@@ -90,7 +90,8 @@ function Board({
             className={[
               'board__square',
               blankColours ? 'board__square--blank' : light ? 'board__square--light' : 'board__square--dark',
-              mark ? `board__square--${mark.tone}` : '',
+              mark ? `board__square--marked board__square--${mark.tone}` : '',
+              contents?.[sq] ? 'board__square--occupied' : '',
             ]
               .filter(Boolean)
               .join(' ')}

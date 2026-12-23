@@ -558,6 +558,18 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
+/**
+ * Looks like a button but is only a label: the whole card around it is the
+ * real button, so a tap anywhere on the card starts the exercise.
+ */
+function StartPill() {
+  return (
+    <span className="drill__go" aria-hidden="true">
+      Start
+    </span>
+  );
+}
+
 function DrillButton({
   title,
   subtitle,
@@ -569,8 +581,11 @@ function DrillButton({
 }) {
   return (
     <button type="button" className="drill" onClick={onStart}>
-      <span className="drill__title">{title}</span>
-      <span className="drill__subtitle">{subtitle}</span>
+      <span className="drill__text">
+        <span className="drill__title">{title}</span>
+        <span className="drill__subtitle">{subtitle}</span>
+      </span>
+      <StartPill />
     </button>
   );
 }
@@ -597,18 +612,16 @@ function SidedDrill({
   return (
     <div className={`drill drill--sided ${featured ? 'drill--featured' : ''}`}>
       <button type="button" className="drill__start" onClick={onStart}>
-        <span className="drill__title">{title}</span>
-        <span className="drill__subtitle">
-          {subtitle}
-          {side === 'black' && ' · from Black’s side'}
-          {side === 'mixed' && ' · the board flips at random'}
+        <span className="drill__text">
+          <span className="drill__title">{title}</span>
+          <span className="drill__subtitle">
+            {subtitle}
+            {side === 'black' && ' · from Black’s side'}
+            {side === 'mixed' && ' · the board flips at random'}
+          </span>
         </span>
         {/* The side buttons below only choose; this says where to tap to go. */}
-        {featured && (
-          <span className="drill__go" aria-hidden="true">
-            Start
-          </span>
-        )}
+        <StartPill />
       </button>
       <div className="sides" role="radiogroup" aria-label={`${title}: which side`}>
         {SIDES.map((s) => (
